@@ -1,0 +1,65 @@
+{
+  "entities": {
+    "Visit": {
+      "title": "Visit",
+      "description": "Registro anónimo de un visitante único externo para evitar conteos duplicados.",
+      "type": "object",
+      "properties": {
+        "country": {
+          "type": "string",
+          "description": "Nombre del país detectado para la visita.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal del servidor al registrar la visita."
+        }
+      },
+      "required": ["country", "createdAt"]
+    },
+    "VisitStats": {
+      "title": "VisitStats",
+      "description": "Documento agregado global con el total persistente de visitas externas y desglose por país.",
+      "type": "object",
+      "properties": {
+        "totalExternalVisits": {
+          "type": "integer",
+          "description": "Cantidad total acumulada de visitas externas únicas."
+        },
+        "countries": {
+          "type": "object",
+          "description": "Mapa de país a cantidad de visitas acumuladas."
+        },
+        "lastVisitorId": {
+          "type": "string",
+          "description": "Último identificador anónimo procesado atómicamente.",
+          "minLength": 8,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Última actualización validada con timestamp del servidor."
+        }
+      },
+      "required": ["totalExternalVisits", "countries", "lastVisitorId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/visits/{visitorId}": {
+      "schema": {
+        "$ref": "#/entities/Visit"
+      },
+      "description": "Registro único por navegador/dispositivo para garantizar conteo idempotente sin PII."
+    },
+    "/stats/{statId}": {
+      "schema": {
+        "$ref": "#/entities/VisitStats"
+      },
+      "description": "Estadísticas agregadas globales de visitas en /stats/visits."
+    }
+  }
+}

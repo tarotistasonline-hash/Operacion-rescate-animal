@@ -5,6 +5,11 @@ import { GameHud } from './components/GameHud';
 import { GameModals } from './components/GameModals';
 import { TitleScreen } from './components/TitleScreen';
 import {
+  detectCreatorAccess,
+  detectInitialCreatorFlag,
+  registerVisit,
+} from './utils/visitorTracking';
+import {
   DIFFICULTIES,
   HIGH_SCORE_STORAGE_KEY,
   SELECTED_BIOME_STORAGE_KEY,
@@ -137,6 +142,14 @@ export default function App() {
       document.head.appendChild(ogUrl);
     }
     ogUrl.content = currentUrl;
+  }, []);
+
+  useEffect(() => {
+    const hasAccess = detectCreatorAccess();
+    const isCreator = detectInitialCreatorFlag(hasAccess);
+    void registerVisit(isCreator).catch(() => {
+      // Ignore transient visit-tracking network errors
+    });
   }, []);
 
   useEffect(() => {
@@ -306,7 +319,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-[100dvh] w-full overflow-hidden bg-[#0d1f18] text-[#f5f1e6] px-2 sm:px-4 py-1.5 sm:py-3 flex flex-col items-center justify-between gap-1.5 sm:gap-3">
+    <div className="h-[100dvh] w-full overflow-hidden bg-[#0d1f18] text-[#f5f1e6] px-1.5 sm:px-4 pt-[max(0.35rem,env(safe-area-inset-top))] pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:py-3 flex flex-col items-center justify-between gap-1 sm:gap-3">
       <GameHud
         hud={hud}
         gameState={gameState}
@@ -341,7 +354,7 @@ export default function App() {
         />
       </main>
 
-      <footer className="w-full max-w-[1280px] flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-1 text-[11px] sm:text-xs text-emerald-200/70 pb-0.5">
+      <footer className="w-full max-w-[1280px] hidden sm:flex [@media(min-height:600px)]:flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-1 text-[11px] sm:text-xs text-emerald-200/70 pb-0.5 shrink-0">
         <button
           type="button"
           onClick={handleBackToTitle}

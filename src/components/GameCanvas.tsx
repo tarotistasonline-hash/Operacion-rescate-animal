@@ -2483,17 +2483,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
       {/* Compact Unobstructed Touch Controls below the arena on mobile / touch screens */}
       {gameState === 'PLAYING' && (
-        <div className="flex md:hidden [@media(pointer:coarse)]:flex flex-col w-full max-w-[540px] px-2 pt-0.5 pb-1 items-center justify-center gap-1.5 shrink-0">
+        <div className="flex md:hidden [@media(pointer:coarse)]:flex flex-col w-full max-w-[540px] px-1 sm:px-2 pt-0.5 pb-0.5 items-center justify-center gap-1 sm:gap-1.5 shrink-0">
           {/* 1-tap mode switcher visible on mobile screens (< 640px) */}
           <div
-            className="flex sm:hidden items-center justify-center gap-1 rounded-lg border border-emerald-800/70 bg-[#0f221b] p-0.5 w-full max-w-[340px]"
+            className="flex sm:hidden items-center justify-center gap-1 rounded-lg border border-emerald-800/70 bg-[#0f221b] p-0.5 w-full max-w-[360px]"
             role="group"
             aria-label="Elegir método no letal (elige uno solo)"
           >
             <button
               type="button"
               onClick={() => onSelectAggressorMode('red_captura')}
-              className={`flex-1 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+              className={`flex-1 py-1 min-h-[30px] rounded-md text-[11px] font-semibold transition-colors ${
                 aggressorMode === 'red_captura'
                   ? 'bg-emerald-400 text-slate-950'
                   : 'text-emerald-200/75'
@@ -2504,7 +2504,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             <button
               type="button"
               onClick={() => onSelectAggressorMode('gas_pimienta')}
-              className={`flex-1 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+              className={`flex-1 py-1 min-h-[30px] rounded-md text-[11px] font-semibold transition-colors ${
                 aggressorMode === 'gas_pimienta'
                   ? 'bg-amber-500 text-slate-950'
                   : 'text-emerald-200/75'
@@ -2515,7 +2515,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             <button
               type="button"
               onClick={() => onSelectAggressorMode('bala_goma')}
-              className={`flex-1 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+              className={`flex-1 py-1 min-h-[30px] rounded-md text-[11px] font-semibold transition-colors ${
                 aggressorMode === 'bala_goma'
                   ? 'bg-sky-400 text-slate-950'
                   : 'text-emerald-200/75'
@@ -2525,7 +2525,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             </button>
           </div>
 
-          <div className="flex w-full items-center justify-center gap-2.5">
+          <div className="flex w-full items-center justify-center gap-1.5 sm:gap-2.5">
             {/* Orange Circle Thumbstick */}
             <div
               onTouchStart={handleTouchPad}
@@ -2535,14 +2535,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 simRef.current.touchMoveY = 0;
                 setKnobOffset({ x: 0, y: 0 });
               }}
-              className="relative w-20 h-20 rounded-full bg-[#142a21] border-2 border-emerald-700/70 shadow-inner flex items-center justify-center touch-none shrink-0"
+              className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#142a21] border-2 border-emerald-700/70 shadow-inner flex items-center justify-center touch-none shrink-0"
               aria-label="Mover guardabosques con el pulgar"
             >
               <div
                 style={{
                   transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
                 }}
-                className="w-9 h-9 rounded-full bg-orange-400 border-2 border-amber-100 shadow-md pointer-events-none"
+                className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-orange-400 border-2 border-amber-100 shadow-md pointer-events-none"
               />
             </div>
 
@@ -2553,7 +2553,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 (simRef.current as unknown as { triggerDash?: () => void }).triggerDash?.()
               }
               disabled={touchDashCd > 0}
-              className={`min-w-[82px] min-h-[54px] px-3 rounded-xl border-2 text-xs font-bold transition-transform active:scale-95 shrink-0 ${
+              className={`flex-1 min-w-0 min-h-[48px] sm:min-h-[54px] px-1.5 sm:px-3 rounded-xl border-2 text-[11px] sm:text-xs font-bold transition-transform active:scale-95 leading-tight ${
                 touchDashCd === 0
                   ? 'bg-amber-500 border-amber-200 text-slate-950 shadow-lg'
                   : 'bg-[#142a21] border-emerald-900 text-amber-200/50'
@@ -2569,7 +2569,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 (simRef.current as unknown as { triggerApprehend?: () => void }).triggerApprehend?.()
               }
               disabled={touchNonLethalCd > 0}
-              className={`min-w-[92px] min-h-[54px] px-2.5 rounded-xl border-2 text-xs font-bold transition-transform active:scale-95 shrink-0 ${
+              className={`flex-[1.25] min-w-0 min-h-[48px] sm:min-h-[54px] px-1.5 sm:px-2.5 rounded-xl border-2 text-[11px] sm:text-xs font-bold transition-transform active:scale-95 leading-tight ${
                 touchNonLethalCd === 0
                   ? aggressorMode === 'red_captura'
                     ? 'bg-emerald-400 border-emerald-100 text-slate-950 shadow-lg'
@@ -2593,7 +2593,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 (simRef.current as unknown as { triggerWhistle?: () => void }).triggerWhistle?.()
               }
               disabled={touchWhistleCd > 0}
-              className={`min-w-[68px] min-h-[54px] px-2.5 rounded-xl border-2 text-xs font-bold transition-transform active:scale-95 shrink-0 ${
+              className={`flex-1 min-w-0 min-h-[48px] sm:min-h-[54px] px-1.5 sm:px-2.5 rounded-xl border-2 text-[11px] sm:text-xs font-bold transition-transform active:scale-95 leading-tight ${
                 touchWhistleCd === 0
                   ? 'bg-emerald-800 border-emerald-400 text-emerald-50 shadow-lg'
                   : 'bg-[#142a21] border-emerald-900 text-emerald-300/50'

@@ -90,46 +90,46 @@ export const GameModals: React.FC<GameModalsProps> = ({
             <span className="text-xs font-semibold text-emerald-200/80">
               Método no letal para inmovilizar cazadores (elige uno solo)
             </span>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => onSelectAggressorMode('red_captura')}
-                className={`px-2.5 py-2 rounded-xl border text-left transition-colors ${
+                className={`px-2 sm:px-2.5 py-2 rounded-xl border text-left transition-colors ${
                   aggressorMode === 'red_captura'
                     ? 'bg-emerald-500/20 border-emerald-400 text-[#f5f1e6]'
                     : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
                 }`}
               >
-                <span className="block text-xs font-semibold">Red capturadora</span>
-                <span className="block text-[10px] text-emerald-200/75 mt-0.5">
+                <span className="block text-[11px] sm:text-xs font-semibold leading-tight">Red capturadora</span>
+                <span className="block text-[10px] text-emerald-200/75 mt-0.5 leading-tight">
                   Envuelve al cazador
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => onSelectAggressorMode('gas_pimienta')}
-                className={`px-2.5 py-2 rounded-xl border text-left transition-colors ${
+                className={`px-2 sm:px-2.5 py-2 rounded-xl border text-left transition-colors ${
                   aggressorMode === 'gas_pimienta'
                     ? 'bg-amber-500/20 border-amber-400 text-[#f5f1e6]'
                     : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
                 }`}
               >
-                <span className="block text-xs font-semibold">Gas pimienta</span>
-                <span className="block text-[10px] text-emerald-200/75 mt-0.5">
+                <span className="block text-[11px] sm:text-xs font-semibold leading-tight">Gas pimienta</span>
+                <span className="block text-[10px] text-emerald-200/75 mt-0.5 leading-tight">
                   Rocío disuasorio
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => onSelectAggressorMode('bala_goma')}
-                className={`px-2.5 py-2 rounded-xl border text-left transition-colors ${
+                className={`px-2 sm:px-2.5 py-2 rounded-xl border text-left transition-colors ${
                   aggressorMode === 'bala_goma'
                     ? 'bg-sky-500/20 border-sky-400 text-[#f5f1e6]'
                     : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
                 }`}
               >
-                <span className="block text-xs font-semibold">Bala de goma</span>
-                <span className="block text-[10px] text-emerald-200/75 mt-0.5">
+                <span className="block text-[11px] sm:text-xs font-semibold leading-tight">Bala de goma</span>
+                <span className="block text-[10px] text-emerald-200/75 mt-0.5 leading-tight">
                   Disparo no letal
                 </span>
               </button>

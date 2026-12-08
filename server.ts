@@ -1,18 +1,6 @@
 import express, { Request, Response } from 'express';
-import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
-
-interface VisitStore {
-  totalExternalVisits: number;
-  countedVisitorIds: string[];
-  countries: Record<string, number>;
-  visitorCountries: Record<string, string>;
-}
-
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const VISITS_FILE = path.resolve(DATA_DIR, 'visits.json');
-const MAX_STORED_VISITOR_IDS = 10000;
 
 const COUNTRY_CODE_NAMES: Record<string, string> = {
   AR: 'Argentina',
@@ -88,84 +76,6 @@ const TIMEZONE_TO_COUNTRY: Record<string, string> = {
   'Europe/Lisbon': 'Portugal',
 };
 
-function ensureSafeStoragePath(): void {
-  if (!VISITS_FILE.startsWith(DATA_DIR + path.sep)) {
-    throw new Error('Ruta de almacenamiento fuera del directorio permitido');
-  }
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function createEmptyStore(): VisitStore {
-  return {
-    totalExternalVisits: 0,
-    countedVisitorIds: [],
-    countries: {},
-    visitorCountries: {},
-  };
-}
-
-function readVisitsStore(): VisitStore {
-  ensureSafeStoragePath();
-  if (!fs.existsSync(VISITS_FILE)) {
-    return createEmptyStore();
-  }
-  try {
-    const raw = fs.readFileSync(VISITS_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<VisitStore>;
-    return {
-      totalExternalVisits:
-        typeof parsed.totalExternalVisits === 'number' && parsed.totalExternalVisits >= 0
-          ? Math.floor(parsed.totalExternalVisits)
-          : 0,
-      countedVisitorIds: Array.isArray(parsed.countedVisitorIds)
-        ? parsed.countedVisitorIds.filter((id): id is string => typeof id === 'string')
-        : [],
-      countries:
-        parsed.countries && typeof parsed.countries === 'object'
-          ? Object.fromEntries(
-              Object.entries(parsed.countries).filter(
-                ([k, v]) => typeof k === 'string' && typeof v === 'number' && v > 0
-              )
-            )
-          : {},
-      visitorCountries:
-        parsed.visitorCountries && typeof parsed.visitorCountries === 'object'
-          ? Object.fromEntries(
-              Object.entries(parsed.visitorCountries).filter(
-                ([k, v]) => typeof k === 'string' && typeof v === 'string'
-              )
-            )
-          : {},
-    };
-  } catch {
-    return createEmptyStore();
-  }
-}
-
-function writeVisitsStore(store: VisitStore): void {
-  ensureSafeStoragePath();
-  const tempFile = path.resolve(DATA_DIR, `visits.${process.pid}.tmp`);
-  if (!tempFile.startsWith(DATA_DIR + path.sep)) {
-    throw new Error('Ruta temporal inválida');
-  }
-  fs.writeFileSync(tempFile, JSON.stringify(store, null, 2), 'utf-8');
-  fs.renameSync(tempFile, VISITS_FILE);
-}
-
-function formatSummary(store: VisitStore) {
-  const countriesList = Object.entries(store.countries)
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'es'));
-
-  return {
-    totalExternalVisits: store.totalExternalVisits,
-    countriesCount: countriesList.length,
-    countries: countriesList,
-  };
-}
-
 function resolveCountryFromRequest(
   req: Request,
   clientTimeZone?: string,
@@ -212,10 +122,6 @@ function resolveCountryFromRequest(
   }
 
   return 'Visitante internacional';
-}
-
-function isValidVisitorId(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(value);
 }
 
 const PAYPAL_ALLOWED_HOSTS = ['paypal.com', 'paypal.me'];
@@ -269,98 +175,18 @@ async function startServer() {
     });
   });
 
-  app.get('/api/visits', (_req: Request, res: Response) => {
-    const store = readVisitsStore();
-    res.json(formatSummary(store));
+  app.get('/api/geo', (req: Request, res: Response) => {
+    res.json({ country: resolveCountryFromRequest(req) });
   });
 
-  app.post('/api/visits', (req: Request, res: Response) => {
+  app.post('/api/geo', (req: Request, res: Response) => {
     const body = req.body as {
-      visitorId?: unknown;
-      isCreator?: unknown;
       timeZone?: unknown;
       language?: unknown;
     };
-
-    if (!isValidVisitorId(body?.visitorId) || typeof body?.isCreator !== 'boolean') {
-      res.status(400).json({ error: 'Datos de visita inválidos' });
-      return;
-    }
-
-    const store = readVisitsStore();
-    const visitorId = body.visitorId;
-    const isCreator = body.isCreator;
-
-    if (isCreator) {
-      res.json({
-        ...formatSummary(store),
-        recorded: false,
-        reason: 'creator_excluded',
-      });
-      return;
-    }
-
-    if (store.countedVisitorIds.includes(visitorId)) {
-      res.json({
-        ...formatSummary(store),
-        recorded: false,
-        reason: 'already_counted',
-      });
-      return;
-    }
-
-    const timeZone = typeof body.timeZone === 'string' ? body.timeZone : undefined;
-    const language = typeof body.language === 'string' ? body.language : undefined;
-    const country = resolveCountryFromRequest(req, timeZone, language);
-
-    store.totalExternalVisits += 1;
-    store.countedVisitorIds.push(visitorId);
-    if (store.countedVisitorIds.length > MAX_STORED_VISITOR_IDS) {
-      store.countedVisitorIds = store.countedVisitorIds.slice(-MAX_STORED_VISITOR_IDS);
-    }
-    store.countries[country] = (store.countries[country] || 0) + 1;
-    store.visitorCountries[visitorId] = country;
-
-    writeVisitsStore(store);
-
-    res.json({
-      ...formatSummary(store),
-      recorded: true,
-      detectedCountry: country,
-    });
-  });
-
-  app.post('/api/visits/exclude-self', (req: Request, res: Response) => {
-    const body = req.body as { visitorId?: unknown };
-    if (!isValidVisitorId(body?.visitorId)) {
-      res.status(400).json({ error: 'Identificador inválido' });
-      return;
-    }
-
-    const store = readVisitsStore();
-    const visitorId = body.visitorId;
-    const idx = store.countedVisitorIds.indexOf(visitorId);
-
-    if (idx !== -1) {
-      store.countedVisitorIds.splice(idx, 1);
-      store.totalExternalVisits = Math.max(0, store.totalExternalVisits - 1);
-      const prevCountry = store.visitorCountries[visitorId];
-      if (prevCountry && store.countries[prevCountry]) {
-        const nextCount = store.countries[prevCountry] - 1;
-        if (nextCount <= 0) {
-          delete store.countries[prevCountry];
-        } else {
-          store.countries[prevCountry] = nextCount;
-        }
-      }
-      delete store.visitorCountries[visitorId];
-      writeVisitsStore(store);
-    }
-
-    res.json({
-      ...formatSummary(store),
-      excluded: true,
-    });
+    const timeZone = typeof body?.timeZone === 'string' ? body.timeZone : undefined;
+    const language = typeof body?.language === 'string' ? body.language : undefined;
+    res.json({ country: resolveCountryFromRequest(req, timeZone, language) });
   });
 
   const isProd = process.env.NODE_ENV === 'production';

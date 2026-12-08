@@ -24,6 +24,15 @@ import rescueHouseImg from '../assets/images/biome_bosque_nublado_1796586191624.
 import bosqueMapImg from '../assets/images/arena_sanctuary_map_1796601099187.jpg';
 import sabanaBiomeImg from '../assets/images/biome_sabana_dorada_1796586191896.jpg';
 import valleBiomeImg from '../assets/images/biome_valle_crepuscular_1796654367003.jpg';
+import {
+  CREATOR_STORAGE_KEY,
+  detectCreatorAccess,
+  detectInitialCreatorFlag,
+  excludeSelfFromVisits,
+  registerVisit,
+  subscribeVisitStats,
+  VisitStatsResponse,
+} from '../utils/visitorTracking';
 
 const heroSanctuaryImg = rescueHouseImg;
 
@@ -40,74 +49,6 @@ interface TitleScreenProps {
   onClearHistory?: () => void;
   muted: boolean;
   onToggleMute: () => void;
-}
-
-interface CountryStat {
-  name: string;
-  count: number;
-}
-
-interface VisitStatsResponse {
-  totalExternalVisits: number;
-  countriesCount: number;
-  countries: CountryStat[];
-}
-
-const CREATOR_STORAGE_KEY = 'salvando_animalitos_is_creator_v2';
-const CREATOR_ACCESS_STORAGE_KEY = 'salvando_animalitos_creator_access_v1';
-const VISITOR_ID_STORAGE_KEY = 'salvando_animalitos_visitor_id_v1';
-
-function getOrCreateVisitorId(): string {
-  try {
-    const existing = window.localStorage.getItem(VISITOR_ID_STORAGE_KEY);
-    if (existing && /^[a-zA-Z0-9_-]{8,80}$/.test(existing)) {
-      return existing;
-    }
-    const generated =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `vis_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
-    window.localStorage.setItem(VISITOR_ID_STORAGE_KEY, generated);
-    return generated;
-  } catch {
-    return `vis_fallback_${Date.now()}`;
-  }
-}
-
-function detectCreatorAccess(): boolean {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const param = params.get('creador');
-    if (param === '1') {
-      window.localStorage.setItem(CREATOR_ACCESS_STORAGE_KEY, 'true');
-      return true;
-    }
-    if (param === '0') {
-      window.localStorage.removeItem(CREATOR_ACCESS_STORAGE_KEY);
-      window.localStorage.setItem(CREATOR_STORAGE_KEY, 'false');
-      return false;
-    }
-    if (window.localStorage.getItem(CREATOR_ACCESS_STORAGE_KEY) === 'true') {
-      return true;
-    }
-    const host = window.location.hostname;
-    return host.startsWith('ais-dev-') || host === 'localhost' || host === '127.0.0.1';
-  } catch {
-    return false;
-  }
-}
-
-function detectInitialCreatorFlag(hasAccess: boolean): boolean {
-  if (!hasAccess) return false;
-  try {
-    const saved = window.localStorage.getItem(CREATOR_STORAGE_KEY);
-    if (saved === 'true') return true;
-    if (saved === 'false') return false;
-    window.localStorage.setItem(CREATOR_STORAGE_KEY, 'true');
-    return true;
-  } catch {
-    return true;
-  }
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -230,36 +171,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     };
   }, []);
 
-  // Register real visit (excluding creator) on backend
+  // Register real visit (excluding creator) in Firestore and keep creator panel synced live
   useEffect(() => {
     let active = true;
-    const visitorId = getOrCreateVisitorId();
-    let timeZone = '';
-    try {
-      timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    } catch {
-      timeZone = '';
-    }
-    const language = typeof navigator !== 'undefined' ? navigator.language || '' : '';
-
-    fetch('/api/visits', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        visitorId,
-        isCreator,
-        timeZone,
-        language,
-      }),
-    })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('HTTP error'))))
-      .then((data: VisitStatsResponse) => {
+    registerVisit(isCreator)
+      .then((data) => {
         if (!active) return;
-        setVisitStats({
-          totalExternalVisits: data.totalExternalVisits ?? 0,
-          countriesCount: data.countriesCount ?? 0,
-          countries: Array.isArray(data.countries) ? data.countries : [],
-        });
+        setVisitStats(data);
         setVisitsLoading(false);
       })
       .catch(() => {
@@ -271,9 +189,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     };
   }, [isCreator]);
 
+  useEffect(() => {
+    if (!hasCreatorAccess) return;
+    const unsubscribe = subscribeVisitStats(
+      (data) => {
+        setVisitStats(data);
+        setVisitsLoading(false);
+      },
+      () => {
+        setVisitsLoading(false);
+      }
+    );
+    return unsubscribe;
+  }, [hasCreatorAccess]);
+
   const handleToggleCreatorMode = async () => {
     const nextCreator = !isCreator;
-    const visitorId = getOrCreateVisitorId();
     try {
       window.localStorage.setItem(CREATOR_STORAGE_KEY, nextCreator ? 'true' : 'false');
     } catch {
@@ -283,21 +214,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
     if (nextCreator) {
       try {
-        const res = await fetch('/api/visits/exclude-self', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ visitorId }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as VisitStatsResponse;
-          setVisitStats({
-            totalExternalVisits: data.totalExternalVisits ?? 0,
-            countriesCount: data.countriesCount ?? 0,
-            countries: Array.isArray(data.countries) ? data.countries : [],
-          });
-        }
+        const data = await excludeSelfFromVisits();
+        setVisitStats(data);
       } catch {
-        // Ignore network error
+        // Ignore transient network error
       }
       setVisitsNotice('Modo Creador activado: tus visitas ya no suman en el contador.');
     } else {
@@ -784,46 +704,46 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <span className="text-xs font-semibold text-emerald-200/80">
                 Método no letal (elige uno solo, tecla R)
               </span>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onClick={() => onSelectAggressorMode('red_captura')}
-                  className={`px-2.5 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                  className={`px-2 sm:px-2.5 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
                     aggressorMode === 'red_captura'
                       ? 'bg-emerald-500/20 border-emerald-400 text-[#f5f1e6]'
                       : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
                   }`}
                 >
-                  <span className="block text-xs font-semibold">Red capturadora</span>
-                  <span className="block text-[10px] text-emerald-200/75 mt-0.5">
+                  <span className="block text-[11px] sm:text-xs font-semibold leading-tight">Red capturadora</span>
+                  <span className="block text-[10px] text-emerald-200/75 mt-0.5 leading-tight">
                     Envuelve en red
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onSelectAggressorMode('gas_pimienta')}
-                  className={`px-2.5 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                  className={`px-2 sm:px-2.5 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
                     aggressorMode === 'gas_pimienta'
                       ? 'bg-amber-500/20 border-amber-400 text-[#f5f1e6]'
                       : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
                   }`}
                 >
-                  <span className="block text-xs font-semibold">Gas pimienta</span>
-                  <span className="block text-[10px] text-emerald-200/75 mt-0.5">
+                  <span className="block text-[11px] sm:text-xs font-semibold leading-tight">Gas pimienta</span>
+                  <span className="block text-[10px] text-emerald-200/75 mt-0.5 leading-tight">
                     Rocío cercano
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onSelectAggressorMode('bala_goma')}
-                  className={`px-2.5 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                  className={`px-2 sm:px-2.5 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
                     aggressorMode === 'bala_goma'
                       ? 'bg-sky-500/20 border-sky-400 text-[#f5f1e6]'
                       : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
                   }`}
                 >
-                  <span className="block text-xs font-semibold">Bala de goma</span>
-                  <span className="block text-[10px] text-emerald-200/75 mt-0.5">
+                  <span className="block text-[11px] sm:text-xs font-semibold leading-tight">Bala de goma</span>
+                  <span className="block text-[10px] text-emerald-200/75 mt-0.5 leading-tight">
                     A distancia
                   </span>
                 </button>

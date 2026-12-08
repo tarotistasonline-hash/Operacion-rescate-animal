@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 8 && id.size() <= 80 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidVisit(data) {
+      return data.keys().hasAll(['country', 'createdAt']) &&
+        data.keys().hasOnly(['country', 'createdAt']) &&
+        data.country is string &&
+        data.country.size() >= 1 &&
+        data.country.size() <= 60 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVisitStats(data) {
+      return data.keys().hasAll(['totalExternalVisits', 'countries', 'lastVisitorId', 'updatedAt']) &&
+        data.keys().hasOnly(['totalExternalVisits', 'countries', 'lastVisitorId', 'updatedAt']) &&
+        data.totalExternalVisits is int &&
+        data.totalExternalVisits >= 0 &&
+        data.totalExternalVisits <= 100000000 &&
+        data.countries is map &&
+        data.countries.size() <= 200 &&
+        isValidId(data.lastVisitorId) &&
+        data.updatedAt is timestamp;
+    }
+
+    // Boot-time connectivity check document (read-only single doc get)
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // Individual anonymous visitor marker (no PII, zero listing, atomic sync with /stats/visits)
+    match /visits/{visitorId} {
+      allow get: if isValidId(visitorId);
+      allow list: if false;
+      allow create: if isValidId(visitorId) &&
+        isValidVisit(incoming()) &&
+        incoming().createdAt == request.time &&
+        getAfter(/databases/$(database)/documents/stats/visits).data.lastVisitorId == visitorId;
+      allow update: if false;
+      allow delete: if isValidId(visitorId) &&
+        getAfter(/databases/$(database)/documents/stats/visits).data.lastVisitorId == visitorId;
+    }
+
+    // Singleton global visitor counter & country summary (/stats/visits)
+    match /stats/{statId} {
+      allow get: if statId == 'visits';
+      allow list: if false;
+      allow create: if statId == 'visits' &&
+        isValidVisitStats(incoming()) &&
+        incoming().totalExternalVisits == 1 &&
+        incoming().updatedAt == request.time &&
+        !exists(/databases/$(database)/documents/visits/$(incoming().lastVisitorId)) &&
+        existsAfter(/databases/$(database)/documents/visits/$(incoming().lastVisitorId));
+      allow update: if statId == 'visits' &&
+        isValidVisitStats(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalExternalVisits',
+          'countries',
+          'lastVisitorId',
+          'updatedAt'
+        ]) &&
+        (
+          (
+            incoming().totalExternalVisits == existing().totalExternalVisits + 1 &&
+            !exists(/databases/$(database)/documents/visits/$(incoming().lastVisitorId)) &&
+            existsAfter(/databases/$(database)/documents/visits/$(incoming().lastVisitorId))
+          ) ||
+          (
+            existing().totalExternalVisits > 0 &&
+            incoming().totalExternalVisits == existing().totalExternalVisits - 1 &&
+            exists(/databases/$(database)/documents/visits/$(incoming().lastVisitorId)) &&
+            !existsAfter(/databases/$(database)/documents/visits/$(incoming().lastVisitorId))
+          )
+        );
+      allow delete: if false;
+    }
+  }
+}

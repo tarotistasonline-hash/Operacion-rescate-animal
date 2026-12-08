@@ -326,8 +326,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <header className="w-full border-b border-emerald-500/30 bg-[#0d1f18]/95 relative overflow-hidden">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-iridescent-veil opacity-45" />
         <div className="relative max-w-[1200px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-6">
-          <span className="font-display text-[11px] sm:text-sm md:text-base font-bold tracking-tight text-iridescent-amber leading-tight min-w-0">
-            Salvando animalitos del cazador furtivo
+          <span className="font-display text-[10px] sm:text-sm md:text-base font-bold tracking-tight text-iridescent-amber leading-tight min-w-0">
+            Rescatando animalitos del acecho de cazadores furtivos
           </span>
 
           <div className="hidden md:flex items-center gap-4 text-xs text-emerald-200/80 whitespace-nowrap">
@@ -570,9 +570,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <p className="text-[11px] sm:text-xs font-semibold text-iridescent-amber mb-1">
                     Wildlife Guardian · Juego gratis de rescate animal
                   </p>
-                  <h1 className="font-display text-base sm:text-xl md:text-2xl font-bold text-[#f5f1e6] leading-snug max-w-2xl">
-                    Salvando animalitos{' '}
-                    <span className="text-iridescent">del cazador furtivo</span>
+                  <h1 className="font-display text-sm sm:text-lg md:text-xl font-bold text-[#f5f1e6] leading-snug max-w-2xl">
+                    Rescatando animalitos{' '}
+                    <span className="text-iridescent">del acecho de cazadores furtivos</span>
                   </h1>
                   <p className="text-xs sm:text-sm text-emerald-100/90 mt-1">
                     Detén las balas con tu escudo y guía a la fauna hacia el refugio.
@@ -583,7 +583,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#0f221b] border-t border-emerald-800/50">
                 <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
                   <strong className="text-amber-300 font-semibold">
-                    Salvando animalitos del cazador furtivo
+                    Rescatando animalitos del acecho de cazadores furtivos
                   </strong>{' '}
                   es un juego gratis de acción y rescate animal donde proteges a la fauna silvestre
                   de cazadores furtivos y trampas en la selva, la sabana y el valle. Muévete con
@@ -1137,15 +1137,23 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
         </section>
       </main>
-      <footer className="w-full py-4 px-4 text-center text-xs sm:text-sm text-emerald-100 border-t border-emerald-800/60 flex flex-wrap items-center justify-center gap-3 mt-4 bg-[#142a21]/80 rounded-xl">
-        <span className="font-display text-xs sm:text-sm font-bold text-iridescent-amber tracking-tight">Salvando animalitos del cazador furtivo</span>
-        <span className="text-emerald-400 font-bold">·</span>
+      <footer className="w-full py-6 px-4 text-center text-xs sm:text-sm text-emerald-100 border-t border-emerald-800/60 flex items-center justify-center mt-4 bg-[#142a21]/80 rounded-xl">
         <button
           type="button"
           onClick={() => setDonationOpen(true)}
-          className="font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-amber-400"
+          className="group flex flex-col items-center text-center transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 rounded-lg px-4 py-1"
         >
-          Apoyar para crear más juegos concientizadores 💚
+          <span className="text-sm sm:text-base font-bold text-amber-300 group-hover:text-amber-200 underline underline-offset-4 mb-2">
+            Apoyar!
+          </span>
+          <span className="text-xs sm:text-sm font-medium text-emerald-100/90 leading-snug">
+            para seguir creando más juegos
+            <br />
+            concientizadores
+          </span>
+          <span className="mt-2 text-base leading-none" aria-hidden="true">
+            💚
+          </span>
         </button>
       </footer>
       <DonationModal open={donationOpen} onClose={() => setDonationOpen(false)} />

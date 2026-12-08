@@ -107,7 +107,7 @@ export const DonationModal: React.FC<DonationModalProps> = ({ open, onClose }) =
         </div>
 
         <p className="text-xs sm:text-sm text-emerald-100/80 leading-relaxed">
-          Si disfrutas <strong>Salvando animalitos del cazador furtivo</strong>, puedes colaborar para crear más juegos concientizadores y de educación ambiental.
+          Si disfrutas <strong>Rescatando animalitos del acecho de cazadores furtivos</strong>, puedes colaborar para crear más juegos concientizadores y de educación ambiental.
         </p>
 
         {loading ? (

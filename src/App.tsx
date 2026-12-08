@@ -1,0 +1,379 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { soundEngine } from './audio/soundEngine';
+import { GameCanvas } from './components/GameCanvas';
+import { GameHud } from './components/GameHud';
+import { GameModals } from './components/GameModals';
+import { TitleScreen } from './components/TitleScreen';
+import {
+  DIFFICULTIES,
+  HIGH_SCORE_STORAGE_KEY,
+  SELECTED_BIOME_STORAGE_KEY,
+  TOTAL_SAVED_STORAGE_KEY,
+  WAVE_DEFINITIONS,
+} from './game/constants';
+import {
+  AggressorActionMode,
+  AnimalSpecies,
+  DifficultyId,
+  GameState,
+  HudSnapshot,
+  RunSummary,
+  SelectedBiomeSetting,
+  WaveStats,
+} from './game/types';
+
+function readStoredNumber(key: string): number {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? Number.parseInt(raw, 10) : 0;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeStoredNumber(key: string, value: number) {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+export default function App() {
+  const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
+  const [difficulty, setDifficulty] = useState<DifficultyId>('protector');
+  const [aggressorMode, setAggressorMode] = useState<AggressorActionMode>('aprehender');
+  const [wave, setWave] = useState<number>(1);
+  const [resetToken, setResetToken] = useState<number>(0);
+  const [muted, setMuted] = useState<boolean>(false);
+
+  const [highScore, setHighScore] = useState<number>(() =>
+    readStoredNumber(HIGH_SCORE_STORAGE_KEY)
+  );
+  const [totalSavedAllTime, setTotalSavedAllTime] = useState<number>(() =>
+    readStoredNumber(TOTAL_SAVED_STORAGE_KEY)
+  );
+  const [selectedBiome, setSelectedBiome] = useState<SelectedBiomeSetting>(() => {
+    try {
+      const saved = window.localStorage.getItem(SELECTED_BIOME_STORAGE_KEY);
+      if (saved === 'bosque' || saved === 'sabana' || saved === 'valle' || saved === 'auto') {
+        return saved;
+      }
+    } catch {
+      // Ignore
+    }
+    return 'auto';
+  });
+
+  const handleSelectBiome = useCallback((nextBiome: SelectedBiomeSetting) => {
+    setSelectedBiome(nextBiome);
+    try {
+      window.localStorage.setItem(SELECTED_BIOME_STORAGE_KEY, nextBiome);
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const [hud, setHud] = useState<HudSnapshot>({
+    score: 0,
+    wave: 1,
+    biome: 'bosque',
+    rescuedInWave: 0,
+    waveTarget: WAVE_DEFINITIONS[0].targetRescues,
+    totalRescued: 0,
+    lives: DIFFICULTIES.protector.maxLives,
+    maxLives: DIFFICULTIES.protector.maxLives,
+    followingCount: 0,
+    maxFollowCapacity: 3,
+    dashCooldownRatio: 0,
+    whistleCooldownRatio: 0,
+    shieldActive: false,
+    wideShieldTimer: 0,
+    speedBoostTimer: 0,
+    combo: 0,
+    activePoachers: 0,
+    captureReadyPoachers: 0,
+    activeTraps: 0,
+    detainedCount: 0,
+    eliminatedCount: 0,
+    escortedAggressors: 0,
+    penWaitingCount: 0,
+    policeEta: null,
+  });
+
+  const [waveStats, setWaveStats] = useState<WaveStats | null>(null);
+  const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
+  const [followCursorMode, setFollowCursorMode] = useState<boolean>(false);
+
+  const runTotalsRef = useRef({
+    blocked: 0,
+    perfectBlocks: 0,
+    disarmed: 0,
+    detained: 0,
+    eliminated: 0,
+    policeHandedOver: 0,
+    trapsDisarmed: 0,
+    rescued: 0,
+  });
+
+  const handleToggleFollowCursor = useCallback(() => {
+    setFollowCursorMode((prev) => !prev);
+  }, []);
+
+  useEffect(() => {
+    const currentUrl = window.location.origin + window.location.pathname;
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = currentUrl;
+
+    let ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (!ogUrl) {
+      ogUrl = document.createElement('meta');
+      ogUrl.setAttribute('property', 'og:url');
+      document.head.appendChild(ogUrl);
+    }
+    ogUrl.content = currentUrl;
+  }, []);
+
+  useEffect(() => {
+    const unlockMusic = () => {
+      if (!muted) {
+        soundEngine.startBackgroundMusic();
+      }
+    };
+    window.addEventListener('pointerdown', unlockMusic, { passive: true });
+    window.addEventListener('keydown', unlockMusic, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockMusic);
+      window.removeEventListener('keydown', unlockMusic);
+    };
+  }, [muted]);
+
+  const handleToggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      soundEngine.setMuted(next);
+      return next;
+    });
+  }, []);
+
+  const handleStartGame = useCallback(() => {
+    if (!muted) {
+      soundEngine.startBackgroundMusic();
+    }
+    runTotalsRef.current = {
+      blocked: 0,
+      perfectBlocks: 0,
+      disarmed: 0,
+      detained: 0,
+      eliminated: 0,
+      policeHandedOver: 0,
+      trapsDisarmed: 0,
+      rescued: 0,
+    };
+    setWave(1);
+    setResetToken((t) => t + 1);
+    setWaveStats(null);
+    setRunSummary(null);
+    setGameState('PLAYING');
+  }, [muted]);
+
+  const handleTogglePause = useCallback(() => {
+    setGameState((prev) => {
+      if (prev === 'PLAYING') return 'PAUSED';
+      if (prev === 'PAUSED') return 'PLAYING';
+      return prev;
+    });
+  }, []);
+
+  const finalizeRun = useCallback(
+    (
+      stats: WaveStats,
+      rescuedBySpecies: Record<AnimalSpecies, number>,
+      victory: boolean
+    ) => {
+      const totals = runTotalsRef.current;
+      totals.blocked += stats.blockedBullets;
+      totals.perfectBlocks += stats.perfectBlocks;
+      totals.disarmed += stats.poachersDisarmed;
+      totals.detained += stats.detainedCount;
+      totals.eliminated += stats.eliminatedCount;
+      totals.policeHandedOver += stats.policeHandedOver;
+      totals.trapsDisarmed += stats.trapsDisarmed;
+      totals.rescued += stats.rescued;
+
+      const isNewRecord = stats.score > highScore;
+      const nextHigh = Math.max(highScore, stats.score);
+      const nextAllTimeSaved = totalSavedAllTime + totals.rescued;
+
+      if (isNewRecord) {
+        setHighScore(nextHigh);
+        writeStoredNumber(HIGH_SCORE_STORAGE_KEY, nextHigh);
+      }
+      setTotalSavedAllTime(nextAllTimeSaved);
+      writeStoredNumber(TOTAL_SAVED_STORAGE_KEY, nextAllTimeSaved);
+
+      setRunSummary({
+        score: stats.score,
+        highScore: nextHigh,
+        totalRescued: totals.rescued,
+        totalBlocked: totals.blocked,
+        totalPerfectBlocks: totals.perfectBlocks,
+        totalDisarmed: totals.disarmed,
+        totalDetained: totals.detained,
+        totalEliminated: totals.eliminated,
+        totalPoliceHandedOver: totals.policeHandedOver,
+        totalTrapsDisarmed: totals.trapsDisarmed,
+        waveReached: stats.wave,
+        isNewRecord,
+        victory,
+        rescuedBySpecies,
+      });
+      setGameState(victory ? 'VICTORY' : 'GAME_OVER');
+    },
+    [highScore, totalSavedAllTime]
+  );
+
+  const handleWaveComplete = useCallback(
+    (stats: WaveStats, rescuedBySpecies: Record<AnimalSpecies, number>) => {
+      if (stats.wave >= WAVE_DEFINITIONS.length) {
+        finalizeRun(stats, rescuedBySpecies, true);
+        return;
+      }
+
+      runTotalsRef.current.blocked += stats.blockedBullets;
+      runTotalsRef.current.perfectBlocks += stats.perfectBlocks;
+      runTotalsRef.current.disarmed += stats.poachersDisarmed;
+      runTotalsRef.current.detained += stats.detainedCount;
+      runTotalsRef.current.eliminated += stats.eliminatedCount;
+      runTotalsRef.current.policeHandedOver += stats.policeHandedOver;
+      runTotalsRef.current.trapsDisarmed += stats.trapsDisarmed;
+      runTotalsRef.current.rescued += stats.rescued;
+
+      setWaveStats(stats);
+      setGameState('ROUND_SUMMARY');
+    },
+    [finalizeRun]
+  );
+
+  const handleGameOver = useCallback(
+    (stats: WaveStats, rescuedBySpecies: Record<AnimalSpecies, number>) => {
+      finalizeRun(stats, rescuedBySpecies, false);
+    },
+    [finalizeRun]
+  );
+
+  const handleNextWave = useCallback(() => {
+    setWave((w) => w + 1);
+    setWaveStats(null);
+    setGameState('PLAYING');
+  }, []);
+
+  const handleBackToTitle = useCallback(() => {
+    setGameState('TITLE_MENU');
+    setWaveStats(null);
+    setRunSummary(null);
+  }, []);
+
+  const handleClearHistory = useCallback(() => {
+    setHighScore(0);
+    setTotalSavedAllTime(0);
+    try {
+      window.localStorage.removeItem(HIGH_SCORE_STORAGE_KEY);
+      window.localStorage.removeItem(TOTAL_SAVED_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  if (gameState === 'TITLE_MENU') {
+    return (
+      <TitleScreen
+        difficulty={difficulty}
+        onSelectDifficulty={setDifficulty}
+        aggressorMode={aggressorMode}
+        onSelectAggressorMode={setAggressorMode}
+        selectedBiome={selectedBiome}
+        onSelectBiome={handleSelectBiome}
+        onStartGame={handleStartGame}
+        highScore={highScore}
+        totalSavedAllTime={totalSavedAllTime}
+        onClearHistory={handleClearHistory}
+        muted={muted}
+        onToggleMute={handleToggleMute}
+      />
+    );
+  }
+
+  return (
+    <div className="h-[100dvh] w-full overflow-hidden bg-[#0d1f18] text-[#f5f1e6] px-2 sm:px-4 py-1.5 sm:py-3 flex flex-col items-center justify-between gap-1.5 sm:gap-3">
+      <GameHud
+        hud={hud}
+        gameState={gameState}
+        muted={muted}
+        followCursorMode={followCursorMode}
+        selectedBiome={selectedBiome}
+        onSelectBiome={handleSelectBiome}
+        onToggleMute={handleToggleMute}
+        onTogglePause={handleTogglePause}
+        onToggleFollowCursor={handleToggleFollowCursor}
+      />
+
+      <main className="flex-1 w-full max-w-[1280px] flex items-center justify-center min-h-0 overflow-hidden">
+        <GameCanvas
+          gameState={gameState}
+          difficulty={difficulty}
+          aggressorMode={aggressorMode}
+          selectedBiome={selectedBiome}
+          onSelectBiome={handleSelectBiome}
+          wave={wave}
+          resetToken={resetToken}
+          followCursorMode={followCursorMode}
+          onHudUpdate={setHud}
+          onWaveComplete={handleWaveComplete}
+          onGameOver={handleGameOver}
+          onTogglePause={handleTogglePause}
+          onToggleFollowCursor={handleToggleFollowCursor}
+        />
+      </main>
+
+      <footer className="hidden md:flex w-full max-w-[1280px] flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-emerald-200/65 pb-0.5">
+        <span>Mover: Clic/Arrastrar o WASD</span>
+        <span aria-hidden="true">·</span>
+        <span>Escudo: Hacia el cursor</span>
+        <span aria-hidden="true">·</span>
+        <span>Impulso: Espacio</span>
+        <span aria-hidden="true">·</span>
+        <span>Silbato: Q / E</span>
+        <span aria-hidden="true">·</span>
+        <span>Detener: R</span>
+        <span aria-hidden="true">·</span>
+        <span className="text-amber-300 font-medium">Cambiar fondo/escenario (1 clic): B o menú Fondo</span>
+      </footer>
+
+      <GameModals
+        gameState={gameState}
+        waveStats={waveStats}
+        runSummary={runSummary}
+        aggressorMode={aggressorMode}
+        followCursorMode={followCursorMode}
+        selectedBiome={selectedBiome}
+        highScore={highScore}
+        totalSavedAllTime={totalSavedAllTime}
+        onClearHistory={handleClearHistory}
+        onSelectBiome={handleSelectBiome}
+        onSelectAggressorMode={setAggressorMode}
+        onToggleFollowCursor={handleToggleFollowCursor}
+        onResume={handleTogglePause}
+        onNextWave={handleNextWave}
+        onPlayAgain={handleStartGame}
+        onBackToTitle={handleBackToTitle}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Salvando animalitos",
+  "description": "Juego de acción y rescate donde proteges fauna silvestre desprotegida de las balas de cazadores furtivos con tu escudo de guardabosques.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

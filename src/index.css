@@ -1,0 +1,165 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: "Cinzel Decorative", "Playfair Display", Georgia, serif;
+    --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #0d1f18;
+    color: #f5f1e6;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .text-iridescent {
+    background: linear-gradient(
+      120deg,
+      #fda4af 0%,
+      #fde047 22%,
+      #34d399 48%,
+      #38bdf8 72%,
+      #e879f9 100%
+    );
+    background-size: 240% 240%;
+    animation: iridescent-shift 5.2s ease-in-out infinite;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 2px 8px rgba(56, 189, 248, 0.25));
+  }
+
+  .text-iridescent-amber {
+    background: linear-gradient(
+      120deg,
+      #fef08a 0%,
+      #fbbf24 28%,
+      #34d399 58%,
+      #67e8f9 80%,
+      #f472b6 100%
+    );
+    background-size: 240% 240%;
+    animation: iridescent-shift 5.5s ease-in-out infinite;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 1px 6px rgba(251, 191, 36, 0.22));
+  }
+
+  .bg-iridescent-frame {
+    background: linear-gradient(
+      125deg,
+      rgba(52, 211, 153, 0.72) 0%,
+      rgba(253, 224, 71, 0.72) 26%,
+      rgba(56, 189, 248, 0.72) 52%,
+      rgba(244, 114, 182, 0.68) 78%,
+      rgba(52, 211, 153, 0.72) 100%
+    );
+    background-size: 260% 260%;
+    animation: iridescent-shift 6.5s ease-in-out infinite;
+  }
+
+  .bg-iridescent-veil {
+    background: linear-gradient(
+      125deg,
+      rgba(52, 211, 153, 0.14) 0%,
+      rgba(253, 224, 71, 0.12) 25%,
+      rgba(56, 189, 248, 0.14) 50%,
+      rgba(244, 114, 182, 0.14) 75%,
+      rgba(52, 211, 153, 0.12) 100%
+    );
+    background-size: 250% 250%;
+    animation: iridescent-shift 7s ease-in-out infinite;
+  }
+
+  .bg-iridescent-cta {
+    background: linear-gradient(
+      115deg,
+      #fbbf24 0%,
+      #fde047 32%,
+      #6ee7b7 68%,
+      #fbbf24 100%
+    );
+    background-size: 220% 220%;
+    animation: iridescent-shift 4.8s ease-in-out infinite;
+  }
+
+  .animate-kenburns-sanctuary {
+    animation: kenburns-sanctuary 16s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+
+  .animate-sunbeam-sweep {
+    animation: sunbeam-sweep 9s ease-in-out infinite alternate;
+    will-change: transform, opacity;
+  }
+}
+
+@keyframes iridescent-shift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes kenburns-sanctuary {
+  0% {
+    transform: scale(1) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.06) translate3d(-1.2%, -0.8%, 0);
+  }
+  100% {
+    transform: scale(1.1) translate3d(1%, -1.2%, 0);
+  }
+}
+
+@keyframes sunbeam-sweep {
+  0% {
+    transform: translate3d(-8%, -4%, 0) rotate(-14deg);
+    opacity: 0.16;
+  }
+  100% {
+    transform: translate3d(10%, 4%, 0) rotate(-10deg);
+    opacity: 0.34;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

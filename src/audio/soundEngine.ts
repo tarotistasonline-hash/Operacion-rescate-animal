@@ -4,6 +4,10 @@ class SoundEngine {
   private muted = false;
   private musicActive = false;
   private musicTimer: number | null = null;
+  private ambientLfo: OscillatorNode | null = null;
+  private ambientNoiseSource: AudioBufferSourceNode | null = null;
+  private ambientNoiseGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
   private barIndex = 0;
 
   private ensureContext(): AudioContext | null {
@@ -25,6 +29,202 @@ class SoundEngine {
       this.musicMasterGain.connect(this.ctx.destination);
     }
     return this.ctx;
+  }
+
+  private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const length = ctx.sampleRate * 3;
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    // Soft pink/brown-tinted noise for organic jungle wind and leaves
+    let lastOut = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.04 * white) / 1.04;
+      data[i] = lastOut * 2.8;
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
+  }
+
+  private connectWithPan(
+    ctx: AudioContext,
+    node: AudioNode,
+    destination: AudioNode,
+    pan: number
+  ) {
+    if (typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), ctx.currentTime);
+      node.connect(panner);
+      panner.connect(destination);
+    } else {
+      node.connect(destination);
+    }
+  }
+
+  private scheduleJungleBird(ctx: AudioContext, dest: AudioNode, delaySec: number) {
+    const start = ctx.currentTime + delaySec;
+    const pan = (Math.random() - 0.5) * 1.4;
+    const style = Math.floor(Math.random() * 3);
+
+    if (style === 0) {
+      // Melodic tropical double-chirp ("pi-pii!")
+      const base = 1850 + Math.random() * 650;
+      [0, 0.12].forEach((offset, idx) => {
+        const t = start + offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        const f0 = base * (idx === 0 ? 1 : 1.12);
+        const f1 = f0 * (1.28 + Math.random() * 0.16);
+        osc.frequency.setValueAtTime(f0, t);
+        osc.frequency.exponentialRampToValueAtTime(f1, t + 0.055);
+        osc.frequency.exponentialRampToValueAtTime(f0 * 0.94, t + 0.095);
+
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.024, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+
+        this.connectWithPan(ctx, gain, dest, pan);
+        osc.connect(gain);
+        osc.start(t);
+        osc.stop(t + 0.11);
+      });
+    } else if (style === 1) {
+      // Gentle jungle songbird 3-note trill
+      const notes = [2200, 2680, 2450].map((n) => n * (0.9 + Math.random() * 0.25));
+      notes.forEach((freq, idx) => {
+        const t = start + idx * 0.085;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.linearRampToValueAtTime(freq * 1.09, t + 0.06);
+
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.02, t + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+
+        this.connectWithPan(ctx, gain, dest, pan);
+        osc.connect(gain);
+        osc.start(t);
+        osc.stop(t + 0.082);
+      });
+    } else {
+      // Soft rainforest flute-bird whistle with downward slide
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const fStart = 1500 + Math.random() * 450;
+      osc.frequency.setValueAtTime(fStart, start);
+      osc.frequency.linearRampToValueAtTime(fStart * 1.24, start + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(fStart * 0.86, start + 0.22);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.018, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.23);
+
+      this.connectWithPan(ctx, gain, dest, pan);
+      osc.connect(gain);
+      osc.start(start);
+      osc.stop(start + 0.24);
+    }
+  }
+
+  private scheduleJungleCricket(ctx: AudioContext, dest: AudioNode, delaySec: number) {
+    const start = ctx.currentTime + delaySec;
+    const pan = (Math.random() > 0.5 ? 1 : -1) * (0.35 + Math.random() * 0.45);
+    const carrierFreq = 4150 + Math.random() * 550;
+    const pulses = 3 + Math.floor(Math.random() * 2);
+
+    // Classic cricket stridulation: rapid high-frequency chirping pulses
+    for (let p = 0; p < pulses; p++) {
+      const pulseStart = start + p * 0.044;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(carrierFreq, pulseStart);
+      osc.frequency.linearRampToValueAtTime(carrierFreq * 1.03, pulseStart + 0.025);
+
+      gain.gain.setValueAtTime(0.0001, pulseStart);
+      gain.gain.linearRampToValueAtTime(0.013, pulseStart + 0.007);
+      gain.gain.exponentialRampToValueAtTime(0.0001, pulseStart + 0.032);
+
+      this.connectWithPan(ctx, gain, dest, pan);
+      osc.connect(gain);
+      osc.start(pulseStart);
+      osc.stop(pulseStart + 0.036);
+    }
+  }
+
+  private startJungleCanopyNoise(ctx: AudioContext) {
+    if (!this.musicMasterGain) return;
+    if (this.ambientNoiseSource) return;
+
+    const source = ctx.createBufferSource();
+    source.buffer = this.getNoiseBuffer(ctx);
+    source.loop = true;
+
+    const bandpass = ctx.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.setValueAtTime(480, ctx.currentTime);
+    bandpass.Q.setValueAtTime(0.7, ctx.currentTime);
+
+    // Subtle slow breeze LFO modulating canopy rustle pitch
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(0.18, ctx.currentTime);
+    lfoGain.gain.setValueAtTime(140, ctx.currentTime);
+    lfo.connect(lfoGain);
+    lfoGain.connect(bandpass.frequency);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.055, ctx.currentTime + 1.4);
+
+    source.connect(bandpass);
+    bandpass.connect(gain);
+    gain.connect(this.musicMasterGain);
+
+    source.start();
+    lfo.start();
+
+    this.ambientNoiseSource = source;
+    this.ambientNoiseGain = gain;
+    this.ambientLfo = lfo;
+  }
+
+  private stopJungleCanopyNoise() {
+    if (this.ambientLfo) {
+      try {
+        this.ambientLfo.stop();
+        this.ambientLfo.disconnect();
+      } catch {
+        // Ignore already-stopped oscillator
+      }
+      this.ambientLfo = null;
+    }
+    if (this.ambientNoiseSource) {
+      try {
+        this.ambientNoiseSource.stop();
+        this.ambientNoiseSource.disconnect();
+      } catch {
+        // Ignore already-stopped source
+      }
+      this.ambientNoiseSource = null;
+    }
+    if (this.ambientNoiseGain) {
+      try {
+        this.ambientNoiseGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.ambientNoiseGain = null;
+    }
   }
 
   public setMuted(muted: boolean) {
@@ -61,6 +261,7 @@ class SoundEngine {
     }
 
     this.musicActive = true;
+    this.startJungleCanopyNoise(ctx);
 
     // Warm 4-bar sanctuary progression: Am7 -> Fmaj7 -> Cmaj7 -> G6
     const progression = [
@@ -99,16 +300,20 @@ class SoundEngine {
         return;
       }
 
+      if (!this.ambientNoiseSource) {
+        this.startJungleCanopyNoise(activeCtx);
+      }
+
       const bar = progression[this.barIndex % progression.length];
       this.barIndex = (this.barIndex + 1) % progression.length;
 
       const now = activeCtx.currentTime;
       const barDuration = 3.6;
 
-      // Low-pass filter keeps background music gentle and warm under SFX
+      // Low-pass filter keeps background music gentle and warm under SFX & wildlife
       const filter = activeCtx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1100, now);
+      filter.frequency.setValueAtTime(1050, now);
       filter.connect(this.musicMasterGain);
 
       // Soft forest pad chord
@@ -119,8 +324,8 @@ class SoundEngine {
         osc.frequency.setValueAtTime(freq, now);
 
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(idx === 0 ? 0.032 : 0.018, now + 0.45);
-        gain.gain.setValueAtTime(idx === 0 ? 0.028 : 0.015, now + barDuration - 0.7);
+        gain.gain.linearRampToValueAtTime(idx === 0 ? 0.028 : 0.015, now + 0.45);
+        gain.gain.setValueAtTime(idx === 0 ? 0.024 : 0.013, now + barDuration - 0.7);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + barDuration);
 
         osc.connect(gain);
@@ -139,7 +344,7 @@ class SoundEngine {
         osc.frequency.setValueAtTime(noteFreq, start);
 
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.linearRampToValueAtTime(0.026, start + 0.06);
+        gain.gain.linearRampToValueAtTime(0.022, start + 0.06);
         gain.gain.exponentialRampToValueAtTime(0.0001, start + stepSec * 0.92);
 
         osc.connect(gain);
@@ -147,6 +352,13 @@ class SoundEngine {
         osc.start(start);
         osc.stop(start + stepSec);
       });
+
+      // Organic jungle birds & crickets layered over the music
+      this.scheduleJungleBird(activeCtx, this.musicMasterGain, 0.25 + Math.random() * 0.7);
+      this.scheduleJungleBird(activeCtx, this.musicMasterGain, 1.85 + Math.random() * 0.9);
+      this.scheduleJungleCricket(activeCtx, this.musicMasterGain, 0.55 + Math.random() * 0.5);
+      this.scheduleJungleCricket(activeCtx, this.musicMasterGain, 1.55 + Math.random() * 0.55);
+      this.scheduleJungleCricket(activeCtx, this.musicMasterGain, 2.55 + Math.random() * 0.6);
 
       this.musicTimer = window.setTimeout(scheduleBar, Math.round((barDuration - 0.1) * 1000));
     };
@@ -160,6 +372,7 @@ class SoundEngine {
       clearTimeout(this.musicTimer);
       this.musicTimer = null;
     }
+    this.stopJungleCanopyNoise();
   }
 
   public playShieldBlock(perfect = false) {
@@ -283,17 +496,21 @@ class SoundEngine {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(410, now);
-    osc.frequency.exponentialRampToValueAtTime(160, now + 0.18);
-    gain.gain.setValueAtTime(0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.2);
+    // Distinct stun impact + descending dizzy chime
+    [520, 390, 260].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx === 0 ? 'square' : 'triangle';
+      const t = now + idx * 0.055;
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.72, t + 0.1);
+      gain.gain.setValueAtTime(idx === 0 ? 0.08 : 0.1, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.14);
+    });
   }
 
   public playAnimalHit() {
@@ -339,19 +556,65 @@ class SoundEngine {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    const notes = eliminated ? [330, 220] : [493.88, 659.25];
-    notes.forEach((freq, idx) => {
+    if (eliminated) {
+      // Neutralized poacher: punchy disarm thud + heroic sting
+      const thud = ctx.createOscillator();
+      const thudGain = ctx.createGain();
+      thud.type = 'sawtooth';
+      thud.frequency.setValueAtTime(190, now);
+      thud.frequency.exponentialRampToValueAtTime(55, now + 0.16);
+      thudGain.gain.setValueAtTime(0.15, now);
+      thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      thud.connect(thudGain);
+      thudGain.connect(ctx.destination);
+      thud.start(now);
+      thud.stop(now + 0.18);
+
+      [440, 554.37, 659.25, 880].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        const t = now + 0.06 + idx * 0.05;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.12, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.26);
+      });
+      return;
+    }
+
+    // Detained poacher: crisp metallic handcuff "click-clack!" + justice ranger fanfare
+    [0, 0.065].forEach((offset, idx) => {
+      const t = now + offset;
+      const metal = ctx.createOscillator();
+      const metalGain = ctx.createGain();
+      metal.type = 'square';
+      metal.frequency.setValueAtTime(idx === 0 ? 2200 : 2850, t);
+      metal.frequency.exponentialRampToValueAtTime(idx === 0 ? 1150 : 1480, t + 0.035);
+      metalGain.gain.setValueAtTime(0.11, t);
+      metalGain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+      metal.connect(metalGain);
+      metalGain.connect(ctx.destination);
+      metal.start(t);
+      metal.stop(t + 0.05);
+    });
+
+    // Bright ranger justice triad (G4 -> B4 -> D5 -> G5)
+    [392.0, 493.88, 587.33, 783.99].forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = eliminated ? 'sawtooth' : 'triangle';
-      const start = now + idx * 0.055;
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.1, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+      osc.type = 'triangle';
+      const t = now + 0.12 + idx * 0.05;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.19);
+      osc.start(t);
+      osc.stop(t + 0.25);
     });
   }
 
@@ -360,19 +623,33 @@ class SoundEngine {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    const notes = [587.33, 783.99, 587.33, 987.77];
+    // Friendly brief patrol chirp + upbeat confirmation chord
+    const siren = ctx.createOscillator();
+    const sirenGain = ctx.createGain();
+    siren.type = 'sine';
+    siren.frequency.setValueAtTime(660, now);
+    siren.frequency.linearRampToValueAtTime(920, now + 0.11);
+    siren.frequency.linearRampToValueAtTime(680, now + 0.22);
+    sirenGain.gain.setValueAtTime(0.09, now);
+    sirenGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    siren.connect(sirenGain);
+    sirenGain.connect(ctx.destination);
+    siren.start(now);
+    siren.stop(now + 0.25);
+
+    const notes = [587.33, 783.99, 987.77];
     notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
-      const start = now + idx * 0.085;
+      const start = now + 0.18 + idx * 0.07;
       osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.09, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
+      gain.gain.setValueAtTime(0.1, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(start);
-      osc.stop(start + 0.15);
+      osc.stop(start + 0.21);
     });
   }
 
@@ -401,52 +678,182 @@ class SoundEngine {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    if (species === 'tucan' || species === 'colibri' || species === 'lechuza' || species === 'flamenco') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(1400, now);
-      osc.frequency.linearRampToValueAtTime(1900, now + 0.07);
-      osc.frequency.linearRampToValueAtTime(1100, now + 0.16);
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    } else if (species === 'jaguar' || species === 'puma' || species === 'zorro' || species === 'oso_anteojos') {
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(190, now);
-      osc.frequency.exponentialRampToValueAtTime(85, now + 0.22);
-      gain.gain.setValueAtTime(0.1, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-    } else {
+    if (species === 'tucan') {
+      // Toucan double resonant rainforest call
+      [0, 0.11].forEach((offset, idx) => {
+        const t = now + offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(idx === 0 ? 960 : 1180, t);
+        osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 1320 : 820, t + 0.085);
+        gain.gain.setValueAtTime(0.11, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.11);
+      });
+    } else if (species === 'colibri') {
+      // Hummingbird shimmering fast trill
+      [0, 0.05, 0.1].forEach((offset, idx) => {
+        const t = now + offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(2400 + idx * 320, t);
+        osc.frequency.linearRampToValueAtTime(3100 + idx * 200, t + 0.04);
+        gain.gain.setValueAtTime(0.085, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.055);
+      });
+    } else if (species === 'lechuza') {
+      // Gentle two-note owl hoot ("hu-huuu")
+      [
+        { offset: 0, dur: 0.1, freq: 620 },
+        { offset: 0.14, dur: 0.24, freq: 540 },
+      ].forEach(({ offset, dur, freq }) => {
+        const t = now + offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.linearRampToValueAtTime(freq * 0.9, t + dur);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.11, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+      });
+    } else if (species === 'flamenco') {
+      // Flamingo melodic nasal call
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(340, now);
-      osc.frequency.linearRampToValueAtTime(420, now + 0.14);
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.linearRampToValueAtTime(840, now + 0.08);
+      osc.frequency.linearRampToValueAtTime(580, now + 0.21);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    } else if (species === 'jaguar' || species === 'puma') {
+      // Warm friendly feline purr-roar
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(520, now);
+      osc.frequency.setValueAtTime(species === 'jaguar' ? 165 : 195, now);
+      osc.frequency.exponentialRampToValueAtTime(92, now + 0.26);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.29);
+    } else if (species === 'zorro') {
+      // Playful fox double-yip
+      [0, 0.1].forEach((offset, idx) => {
+        const t = now + offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(idx === 0 ? 740 : 880, t);
+        osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 1120 : 660, t + 0.08);
+        gain.gain.setValueAtTime(0.1, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.1);
+      });
+    } else if (species === 'oso_anteojos') {
+      // Friendly deep bear hum
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.linearRampToValueAtTime(185, now + 0.1);
+      osc.frequency.linearRampToValueAtTime(130, now + 0.25);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.28);
+    } else if (species === 'carpincho') {
+      // Cute capybara whistle-chirp
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1080, now);
+      osc.frequency.exponentialRampToValueAtTime(1520, now + 0.07);
+      osc.frequency.exponentialRampToValueAtTime(980, now + 0.16);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } else if (species === 'tortuga') {
+      // Gentle sanctuary water-bell chime
+      [523.25, 783.99].forEach((freq, idx) => {
+        const t = now + idx * 0.06;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.1, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.23);
+      });
+    } else {
+      // Tender fawn (cervatillo) bleat
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.linearRampToValueAtTime(790, now + 0.09);
+      osc.frequency.linearRampToValueAtTime(610, now + 0.22);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
     }
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.26);
   }
 
   public playRescueCheer() {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+    // Joyful sanctuary rescue sparkle arpeggio (C5 -> E5 -> G5 -> B5 -> C6)
+    [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'triangle';
-      const start = now + i * 0.045;
+      osc.type = i === 4 ? 'sine' : 'triangle';
+      const start = now + i * 0.048;
       osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.1, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.32);
+      gain.gain.setValueAtTime(0.11, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(start);
-      osc.stop(start + 0.34);
+      osc.stop(start + 0.36);
     });
   }
 

@@ -41,7 +41,7 @@ function writeStoredNumber(key: string, value: number) {
 }
 
 export default function App() {
-  const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
+  const [gameState, setGameState] = useState<GameState>('PLAYING');
   const [difficulty, setDifficulty] = useState<DifficultyId>('protector');
   const [aggressorMode, setAggressorMode] = useState<AggressorActionMode>('aprehender');
   const [wave, setWave] = useState<number>(1);
@@ -322,6 +322,7 @@ export default function App() {
         onToggleMute={handleToggleMute}
         onTogglePause={handleTogglePause}
         onToggleFollowCursor={handleToggleFollowCursor}
+        onBackToTitle={handleBackToTitle}
       />
 
       <main className="flex-1 w-full max-w-[1280px] flex items-center justify-center min-h-0 overflow-hidden">
@@ -342,18 +343,27 @@ export default function App() {
         />
       </main>
 
-      <footer className="hidden md:flex w-full max-w-[1280px] flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-emerald-200/65 pb-0.5">
-        <span>Mover: Clic/Arrastrar o WASD</span>
-        <span aria-hidden="true">·</span>
-        <span>Escudo: Hacia el cursor</span>
-        <span aria-hidden="true">·</span>
-        <span>Impulso: Espacio</span>
-        <span aria-hidden="true">·</span>
-        <span>Silbato: Q / E</span>
-        <span aria-hidden="true">·</span>
-        <span>Detener: R</span>
-        <span aria-hidden="true">·</span>
-        <span className="text-amber-300 font-medium">Cambiar fondo/escenario (1 clic): B o menú Fondo</span>
+      <footer className="w-full max-w-[1280px] flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-1 text-[11px] sm:text-xs text-emerald-200/70 pb-0.5">
+        <button
+          type="button"
+          onClick={handleBackToTitle}
+          className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 font-semibold underline underline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-amber-400"
+        >
+          <span aria-hidden="true">←</span>
+          <span>¿Cómo jugar? Ver instrucciones en Inicio</span>
+        </button>
+        <span className="hidden md:inline" aria-hidden="true">·</span>
+        <span className="hidden md:inline">Mover: Clic/Arrastrar o WASD</span>
+        <span className="hidden md:inline" aria-hidden="true">·</span>
+        <span className="hidden md:inline">Escudo: Hacia el cursor</span>
+        <span className="hidden md:inline" aria-hidden="true">·</span>
+        <span className="hidden md:inline">Impulso: Espacio</span>
+        <span className="hidden md:inline" aria-hidden="true">·</span>
+        <span className="hidden md:inline">Silbato: Q / E</span>
+        <span className="hidden md:inline" aria-hidden="true">·</span>
+        <span className="hidden md:inline">Detener: R</span>
+        <span className="hidden md:inline" aria-hidden="true">·</span>
+        <span className="hidden md:inline text-amber-300 font-medium">Cambiar fondo/escenario (1 clic): B o menú Fondo</span>
       </footer>
 
       <GameModals

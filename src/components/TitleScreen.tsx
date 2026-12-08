@@ -699,7 +699,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </span>
                 <span className="text-[11px] text-amber-300/90 font-mono">
                   {selectedBiome === 'auto'
-                    ? '✨ Por oleadas'
+                    ? '✨ Por salvatajes'
                     : BIOMES[selectedBiome].name}
                 </span>
               </div>
@@ -849,7 +849,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <span>Elige tu escenario o fondo con un clic</span>
               </h2>
               <p className="text-xs text-emerald-200/80 mt-0.5">
-                Haz clic en cualquier escenario para jugar directamente en él, o activa la progresión por oleadas.
+                Haz clic en cualquier escenario para jugar directamente en él, o activa la progresión por salvatajes.
               </p>
             </div>
             <button
@@ -862,7 +862,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Modo Progresión por Oleadas (Bosque → Sabana → Valle)</span>
+              <span>Modo Progresión por Salvatajes (Bosque → Sabana → Valle)</span>
               {selectedBiome === 'auto' && <Check className="w-3.5 h-3.5 ml-1" />}
             </button>
           </div>

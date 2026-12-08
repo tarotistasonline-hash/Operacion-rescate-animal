@@ -15,6 +15,7 @@ import {
   Palette,
   ChevronDown,
   Check,
+  ArrowLeft,
 } from 'lucide-react';
 import { BIOME_OPTIONS, BIOMES } from '../game/constants';
 import { GameState, HudSnapshot, SelectedBiomeSetting } from '../game/types';
@@ -29,6 +30,7 @@ interface GameHudProps {
   onToggleMute: () => void;
   onTogglePause: () => void;
   onToggleFollowCursor: () => void;
+  onBackToTitle: () => void;
 }
 
 export const GameHud: React.FC<GameHudProps> = ({
@@ -41,6 +43,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onToggleMute,
   onTogglePause,
   onToggleFollowCursor,
+  onBackToTitle,
 }) => {
   const biome = BIOMES[hud.biome];
   const progressPct = Math.min(100, Math.round((hud.rescuedInWave / Math.max(1, hud.waveTarget)) * 100));
@@ -59,12 +62,25 @@ export const GameHud: React.FC<GameHudProps> = ({
   }, [menuOpen]);
 
   return (
-    <header className="w-full max-w-[1280px] mx-auto bg-[#142a21] border border-emerald-800/60 rounded-xl px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-4 shrink-0">
-      {/* Left: Biome, Salvataje & Rescue Progress Bar */}
-      <div className="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm min-w-0">
+    <header className="w-full max-w-[1280px] mx-auto bg-[#142a21] border border-emerald-800/60 rounded-xl px-2 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-1 sm:gap-4 shrink-0">
+      {/* Left: Back to Inicio / Instrucciones, Salvataje, Biome & Rescue Progress Bar */}
+      <div className="flex items-center gap-1.5 sm:gap-3 text-xs sm:text-sm min-w-0">
+        <button
+          type="button"
+          onClick={onBackToTitle}
+          title="Ir al inicio para conocer las instrucciones y elegir opciones"
+          aria-label="Ir al inicio para ver las instrucciones"
+          className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 min-h-[34px] sm:min-h-[38px] rounded-lg border border-amber-400/75 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-amber-400 group"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 text-amber-300 group-hover:-translate-x-0.5 transition-transform" />
+          <span className="hidden lg:inline">Inicio · Instrucciones</span>
+          <span className="lg:hidden">Inicio</span>
+        </button>
+
         <div className="truncate">
-          <span className="font-display font-semibold text-[#f5f1e6] whitespace-nowrap">
-            Salvataje {hud.wave}
+          <span className="font-display font-semibold text-[#f5f1e6] whitespace-nowrap text-[11px] sm:text-sm">
+            <span className="sm:hidden">Salv. {hud.wave}</span>
+            <span className="hidden sm:inline">Salvataje {hud.wave}</span>
           </span>
         </div>
 
@@ -76,14 +92,14 @@ export const GameHud: React.FC<GameHudProps> = ({
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
             title="Elegir escenario o fondo con un clic (Tecla B)"
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-emerald-700/60 bg-emerald-950/70 hover:bg-emerald-900/80 text-xs font-semibold text-[#f5f1e6] transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 group"
+            className="inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-1 rounded-lg border border-emerald-700/60 bg-emerald-950/70 hover:bg-emerald-900/80 text-[11px] sm:text-xs font-semibold text-[#f5f1e6] transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 group"
           >
-            <Palette className="w-3.5 h-3.5 text-amber-300 group-hover:rotate-12 transition-transform" />
-            <span className="truncate max-w-[95px] sm:max-w-none">
+            <Palette className="w-3.5 h-3.5 text-amber-300 group-hover:rotate-12 transition-transform shrink-0" />
+            <span className="truncate max-w-[68px] sm:max-w-none">
               {biome.name}
             </span>
             <ChevronDown
-              className={`w-3 h-3 text-emerald-300/80 transition-transform ${
+              className={`hidden sm:block w-3 h-3 text-emerald-300/80 transition-transform ${
                 menuOpen ? 'rotate-180' : ''
               }`}
             />
@@ -191,7 +207,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             return (
               <Heart
                 key={idx}
-                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform ${
+                className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${
                   alive
                     ? 'text-rose-400 fill-rose-400'
                     : 'text-emerald-900/80 fill-emerald-950'
@@ -310,7 +326,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           type="button"
           onClick={onToggleMute}
           title={muted ? 'Activar música y sonido' : 'Silenciar música y sonido'}
-          className="min-w-[40px] min-h-[40px] sm:min-w-[42px] sm:min-h-[42px] flex items-center justify-center rounded-lg border border-emerald-800/70 text-emerald-100 hover:bg-emerald-900/50 transition-colors focus-visible:outline-2 focus-visible:outline-amber-400"
+          className="min-w-[34px] min-h-[34px] sm:min-w-[42px] sm:min-h-[42px] flex items-center justify-center rounded-lg border border-emerald-800/70 text-emerald-100 hover:bg-emerald-900/50 transition-colors focus-visible:outline-2 focus-visible:outline-amber-400"
           aria-label={muted ? 'Activar música y sonido' : 'Silenciar música y sonido'}
         >
           {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -320,7 +336,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           type="button"
           onClick={onTogglePause}
           aria-label={gameState === 'PAUSED' ? 'Reanudar' : 'Pausar'}
-          className="inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] sm:min-h-[42px] px-2.5 sm:px-3 rounded-lg border border-emerald-800/70 text-xs font-semibold text-emerald-100 hover:bg-emerald-900/50 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-amber-400"
+          className="inline-flex items-center justify-center gap-1.5 min-w-[34px] min-h-[34px] sm:min-h-[42px] px-2 sm:px-3 rounded-lg border border-emerald-800/70 text-xs font-semibold text-emerald-100 hover:bg-emerald-900/50 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-amber-400"
         >
           {gameState === 'PAUSED' ? (
             <>

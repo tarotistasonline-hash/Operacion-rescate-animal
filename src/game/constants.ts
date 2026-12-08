@@ -413,7 +413,7 @@ export const BIOME_OPTIONS: BiomeOption[] = [
   },
   {
     id: 'auto',
-    name: 'Automático por Oleadas',
+    name: 'Automático por Salvatajes',
     shortLabel: 'Auto',
     subtitle: 'Avanza del bosque al valle según progresas',
     emoji: '✨',

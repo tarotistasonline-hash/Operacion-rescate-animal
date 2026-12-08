@@ -18,7 +18,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { BIOME_OPTIONS, BIOMES } from '../game/constants';
-import { GameState, HudSnapshot, SelectedBiomeSetting } from '../game/types';
+import { AggressorActionMode, GameState, HudSnapshot, SelectedBiomeSetting } from '../game/types';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -26,7 +26,9 @@ interface GameHudProps {
   muted: boolean;
   followCursorMode: boolean;
   selectedBiome: SelectedBiomeSetting;
+  aggressorMode: AggressorActionMode;
   onSelectBiome: (biome: SelectedBiomeSetting) => void;
+  onSelectAggressorMode: (mode: AggressorActionMode) => void;
   onToggleMute: () => void;
   onTogglePause: () => void;
   onToggleFollowCursor: () => void;
@@ -39,7 +41,9 @@ export const GameHud: React.FC<GameHudProps> = ({
   muted,
   followCursorMode,
   selectedBiome,
+  aggressorMode,
   onSelectBiome,
+  onSelectAggressorMode,
   onToggleMute,
   onTogglePause,
   onToggleFollowCursor,
@@ -242,15 +246,15 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {hud.escortedAggressors > 0 && (
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-300 whitespace-nowrap">
-            <span>Custodia: {hud.escortedAggressors}</span>
-            <span className="hidden sm:inline text-sky-200/80">→ Retén</span>
+            <span>Arrastrando: {hud.escortedAggressors}</span>
+            <span className="hidden sm:inline text-sky-200/80">→ Puesto</span>
           </span>
         )}
 
         {hud.penWaitingCount > 0 && (
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-300 whitespace-nowrap">
             <span>
-              Retén: {hud.penWaitingCount}
+              Puesto: {hud.penWaitingCount}
               {hud.policeEta === 0
                 ? ' · Patrulla'
                 : hud.policeEta !== null
@@ -261,6 +265,48 @@ export const GameHud: React.FC<GameHudProps> = ({
         )}
 
         <div className="h-4 w-px bg-emerald-800/70 hidden lg:block" />
+
+        {/* 1-click non-lethal method switcher: Red capturadora, Gas pimienta OR Bala de goma */}
+        <div
+          className="hidden sm:inline-flex items-center rounded-lg border border-emerald-800/70 bg-[#0f221b] p-0.5 shrink-0"
+          role="group"
+          aria-label="Método no letal para inmovilizar cazadores (elige uno solo)"
+          title="Elige uno solo: Red capturadora, Gas pimienta o Bala de goma (Tecla R)"
+        >
+          <button
+            type="button"
+            onClick={() => onSelectAggressorMode('red_captura')}
+            className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+              aggressorMode === 'red_captura'
+                ? 'bg-emerald-400 text-slate-950'
+                : 'text-emerald-200/75 hover:text-emerald-100'
+            }`}
+          >
+            Red
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectAggressorMode('gas_pimienta')}
+            className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+              aggressorMode === 'gas_pimienta'
+                ? 'bg-amber-500 text-slate-950'
+                : 'text-emerald-200/75 hover:text-emerald-100'
+            }`}
+          >
+            Gas
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectAggressorMode('bala_goma')}
+            className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+              aggressorMode === 'bala_goma'
+                ? 'bg-sky-400 text-slate-950'
+                : 'text-emerald-200/75 hover:text-emerald-100'
+            }`}
+          >
+            Bala goma
+          </button>
+        </div>
 
         <div className="hidden lg:flex items-center gap-3 text-xs">
           <span
@@ -283,11 +329,23 @@ export const GameHud: React.FC<GameHudProps> = ({
 
           <span
             className={`inline-flex items-center gap-1 whitespace-nowrap ${
-              hud.captureReadyPoachers > 0 ? 'text-emerald-300 font-semibold' : 'text-emerald-200/55'
+              hud.nonLethalCooldownRatio === 0
+                ? aggressorMode === 'red_captura'
+                  ? 'text-emerald-300 font-semibold'
+                  : aggressorMode === 'gas_pimienta'
+                    ? 'text-amber-300 font-semibold'
+                    : 'text-sky-300 font-semibold'
+                : 'text-emerald-200/45'
             }`}
           >
             <Hand className="w-3.5 h-3.5" />
-            <span>{hud.captureReadyPoachers > 0 ? '¡Detener (R)!' : 'Detener (R)'}</span>
+            <span>
+              {aggressorMode === 'red_captura'
+                ? 'Red (R)'
+                : aggressorMode === 'gas_pimienta'
+                  ? 'Gas (R)'
+                  : 'Goma (R)'}
+            </span>
           </span>
 
           {hud.activeTraps > 0 && (

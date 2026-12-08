@@ -61,14 +61,22 @@ export interface PoacherEntity {
   shotsFired: number;
   maxShots: number;
   patrolPhase: number;
+  stunReason?: 'red' | 'gas' | 'goma' | 'silbato' | 'reflejo';
+  stunAge?: number;
 }
 
 export interface PolicePatrol {
   active: boolean;
   phase: 'arriving' | 'loading' | 'departing';
+  mode: 'post' | 'field';
+  fromRight: boolean;
   x: number;
   y: number;
+  targetX: number;
+  targetY: number;
   timer: number;
+  arrestX?: number;
+  arrestY?: number;
 }
 
 export interface BulletEntity {
@@ -78,6 +86,7 @@ export interface BulletEntity {
   vx: number;
   vy: number;
   reflected: boolean;
+  nonLethalKind?: 'rubber' | 'net';
   radius: number;
   trail: { x: number; y: number }[];
 }
@@ -156,6 +165,9 @@ export interface RangerPlayer {
   dashDirY: number;
   whistleCooldown: number;
   whistlePulseTimer: number;
+  nonLethalCooldown: number;
+  pepperSprayTimer: number;
+  pepperSprayAngle: number;
   stridePhase: number;
   isMoving: boolean;
   moveTargetX: number | null;
@@ -419,14 +431,25 @@ export function drawArenaBackground(
   ctx.arc(dz.x - 28, dz.y - 49, detainedCount > 0 ? 5.5 : 4, 0, Math.PI * 2);
   ctx.fill();
 
+  // Guarding police officer standing beside the Puesto Policial
+  drawPoliceOfficer(
+    ctx,
+    detainedCount > 0 ? dz.x - 46 : dz.x - 56,
+    detainedCount > 0 ? dz.y - 2 : dz.y - 4,
+    time,
+    detainedCount > 0,
+    detainedCount > 0 ? 'Custodia policial' : 'Policía',
+    detainedCount > 0 ? { x: dz.x, y: dz.y } : undefined
+  );
+
   ctx.font = '800 12px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
   const detLabel =
     escortedCount > 0
-      ? '¡TRAE AL AGRESOR AQUÍ!'
+      ? '¡ARRASTRA AL CAZADOR AQUÍ!'
       : detainedCount > 0 && policeEta !== null
-        ? `RETÉN POLICIAL · Patrulla ${Math.ceil(policeEta)}s`
-        : 'RETÉN POLICIAL';
+        ? `PUESTO POLICIAL · Patrulla ${Math.ceil(policeEta)}s`
+        : 'PUESTO POLICIAL';
   ctx.fillStyle = 'rgba(0, 0, 0, 0.84)';
   ctx.fillText(detLabel, dz.x + 1, dz.y + dz.radius + 17);
   ctx.fillStyle = escortedCount > 0 ? '#7dd3fc' : '#bae6fd';
@@ -920,6 +943,129 @@ function drawFallbackAnimalVector(
   }
 }
 
+export function drawPoliceOfficer(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  time: number,
+  isArresting: boolean,
+  label = 'Policía',
+  cuffTarget?: { x: number; y: number }
+) {
+  ctx.save();
+
+  // Custody tether / handcuffs line to detained poacher
+  if (isArresting && cuffTarget) {
+    ctx.save();
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, y - 10);
+    ctx.lineTo(cuffTarget.x, cuffTarget.y - 8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.translate(x, y);
+  const facingRight = cuffTarget ? cuffTarget.x >= x : true;
+  const bob = isArresting ? Math.abs(Math.sin(time * 9)) * 2.5 : Math.sin(time * 3) * 1.2;
+
+  // Ground aura & shadow
+  if (isArresting) {
+    const aura = ctx.createRadialGradient(0, 14, 4, 0, 14, 34);
+    aura.addColorStop(0, 'rgba(56, 189, 248, 0.42)');
+    aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.ellipse(0, 16, 34, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+  ctx.beginPath();
+  ctx.ellipse(0, 20, 17, 6.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(0, -bob);
+  if (!facingRight) ctx.scale(-1, 1);
+
+  // Boots & navy trousers
+  ctx.fillStyle = '#0f172a';
+  roundRectPath(ctx, -9, 6, 7, 13, 2);
+  roundRectPath(ctx, 2, 6, 7, 13, 2);
+  ctx.fill();
+
+  // Police torso (crisp blue jacket)
+  ctx.fillStyle = '#1d4ed8';
+  ctx.strokeStyle = '#93c5fd';
+  ctx.lineWidth = 1.4;
+  roundRectPath(ctx, -12, -16, 24, 24, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Utility belt
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(-11, 2, 22, 4);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(-3, 2, 6, 4);
+
+  // Gold police badge on chest
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.arc(4, -7, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Extended arm holding silver handcuffs when arresting
+  ctx.strokeStyle = '#1e40af';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(8, -10);
+  ctx.lineTo(isArresting ? 20 : 14, isArresting ? -8 : 0);
+  ctx.stroke();
+
+  if (isArresting) {
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(22, -7, 4, 0, Math.PI * 2);
+    ctx.arc(27, -5, 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Head
+  ctx.fillStyle = '#f1c27d';
+  ctx.beginPath();
+  ctx.arc(0, -25, 9.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Peaked police cap & gold emblem
+  ctx.fillStyle = '#0f172a';
+  roundRectPath(ctx, -11, -36, 22, 8, 3);
+  ctx.fill();
+  ctx.fillStyle = '#1e3a8a';
+  roundRectPath(ctx, -9, -39, 18, 6, 3);
+  ctx.fill();
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.arc(0, -35, 2.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // Crisp label
+  ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.86)';
+  ctx.fillText(label, 1, -46);
+  ctx.fillStyle = isArresting ? '#7dd3fc' : '#bae6fd';
+  ctx.fillText(label, 0, -47);
+
+  ctx.restore();
+}
+
 export function drawPolicePatrol(
   ctx: CanvasRenderingContext2D,
   patrol: PolicePatrol,
@@ -976,6 +1122,27 @@ export function drawPolicePatrol(
   ctx.fillStyle = '#0f172a';
   ctx.fillText('POLICÍA', -1, 2);
   ctx.restore();
+
+  // Visible police officer stepping out to handcuff & detain poacher during loading
+  if (patrol.phase === 'loading') {
+    const officerX = patrol.arrestX !== undefined
+      ? patrol.arrestX + (patrol.fromRight ? 28 : -28)
+      : patrol.x + (patrol.fromRight ? -52 : 52);
+    const officerY = patrol.arrestY !== undefined ? patrol.arrestY + 4 : patrol.y - 12;
+    const cuffTarget =
+      patrol.arrestX !== undefined && patrol.arrestY !== undefined
+        ? { x: patrol.arrestX, y: patrol.arrestY }
+        : { x: DETENTION_ZONE.x, y: DETENTION_ZONE.y };
+    drawPoliceOfficer(
+      ctx,
+      officerX,
+      officerY,
+      time,
+      true,
+      '¡Policía deteniendo!',
+      cuffTarget
+    );
+  }
 }
 
 export function drawPoacher(
@@ -1112,29 +1279,60 @@ export function drawPoacher(
   }
   ctx.restore();
 
+  // Wrapped woven capture net overlay when caught in net
+  if (!isCaptured && poacher.state === 'stunned' && poacher.stunReason === 'red') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 24, 34, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+    ctx.fill();
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
+    ctx.lineWidth = 1.6;
+    for (let offset = -48; offset <= 48; offset += 11) {
+      ctx.beginPath();
+      ctx.moveTo(offset - 22, -52);
+      ctx.lineTo(offset + 22, 26);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(offset + 22, -52);
+      ctx.lineTo(offset - 22, 26);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // Status caption
   if (isCaptured) {
     ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
-    const label = poacher.state === 'escorted' ? 'En custodia' : 'Detenido';
+    const label = poacher.state === 'escorted' ? 'Arrastrando → Puesto' : 'En Puesto Policial';
     ctx.fillStyle = 'rgba(0,0,0,0.85)';
     ctx.fillText(label, 1, -56);
     ctx.fillStyle = '#7dd3fc';
     ctx.fillText(label, 0, -57);
   } else if (poacher.state === 'stunned') {
-    for (let i = 0; i < 3; i++) {
-      const a = time * 6 + (i * Math.PI * 2) / 3;
-      ctx.fillStyle = '#fbbf24';
-      ctx.beginPath();
-      ctx.arc(Math.cos(a) * 18, -64 + Math.sin(a) * 4, 4, 0, Math.PI * 2);
-      ctx.fill();
+    if (poacher.stunReason !== 'red') {
+      for (let i = 0; i < 3; i++) {
+        const a = time * 6 + (i * Math.PI * 2) / 3;
+        ctx.fillStyle = poacher.stunReason === 'goma' ? '#38bdf8' : '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 18, -64 + Math.sin(a) * 4, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
+    const stunLabel =
+      poacher.stunReason === 'red' ? '¡Envuelto en red! · Policía' : 'Desactivado · Arrástralo';
     ctx.fillStyle = 'rgba(0,0,0,0.85)';
-    ctx.fillText('¡Detener (R)!', 1, -77);
+    ctx.fillText(stunLabel, 1, -77);
     ctx.fillStyle = '#6ee7b7';
-    ctx.fillText('¡Detener (R)!', 0, -78);
+    ctx.fillText(stunLabel, 0, -78);
   } else {
     if (poacher.state === 'aiming') {
       const progress = 1 - Math.max(0, poacher.timer) / poacher.aimDuration;
@@ -1148,9 +1346,9 @@ export function drawPoacher(
       ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(0,0,0,0.85)';
-      ctx.fillText('Detener (R)', 1, -66);
+      ctx.fillText('Desactivar (R)', 1, -66);
       ctx.fillStyle = '#fde047';
-      ctx.fillText('Detener (R)', 0, -67);
+      ctx.fillText('Desactivar (R)', 0, -67);
     }
   }
 
@@ -1178,6 +1376,26 @@ export function drawRanger(ctx: CanvasRenderingContext2D, ranger: RangerPlayer, 
     ctx.beginPath();
     ctx.arc(ranger.x, ranger.y, 40 + t * 280, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  if (ranger.pepperSprayTimer > 0) {
+    const progress = 1 - ranger.pepperSprayTimer / 0.35;
+    const alpha = Math.max(0, (1 - progress) * 0.45);
+    const radius = 50 + progress * 195;
+    ctx.save();
+    ctx.translate(ranger.x, ranger.y - 8);
+    ctx.rotate(ranger.pepperSprayAngle);
+    const grad = ctx.createRadialGradient(20, 0, 8, 20, 0, radius);
+    grad.addColorStop(0, `rgba(251, 146, 60, ${alpha})`);
+    grad.addColorStop(0.6, `rgba(245, 158, 11, ${alpha * 0.65})`);
+    grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(16, 0);
+    ctx.arc(16, 0, radius, -0.56, 0.56);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   ctx.translate(ranger.x, ranger.y);
@@ -1275,6 +1493,8 @@ export function drawRanger(ctx: CanvasRenderingContext2D, ranger: RangerPlayer, 
 }
 
 export function drawBullet(ctx: CanvasRenderingContext2D, bullet: BulletEntity) {
+  const isRubber = bullet.nonLethalKind === 'rubber';
+  const isNet = bullet.nonLethalKind === 'net';
   ctx.save();
   if (bullet.trail.length > 1) {
     ctx.beginPath();
@@ -1283,16 +1503,60 @@ export function drawBullet(ctx: CanvasRenderingContext2D, bullet: BulletEntity) 
       ctx.lineTo(bullet.trail[i].x, bullet.trail[i].y);
     }
     ctx.lineTo(bullet.x, bullet.y);
-    ctx.strokeStyle = bullet.reflected
-      ? 'rgba(52, 211, 153, 0.65)'
-      : 'rgba(248, 113, 113, 0.65)';
-    ctx.lineWidth = bullet.radius * 1.5;
+    ctx.strokeStyle = isNet
+      ? 'rgba(52, 211, 153, 0.55)'
+      : isRubber
+        ? 'rgba(56, 189, 248, 0.72)'
+        : bullet.reflected
+          ? 'rgba(52, 211, 153, 0.65)'
+          : 'rgba(248, 113, 113, 0.65)';
+    ctx.lineWidth = isNet ? 6 : bullet.radius * 1.5;
     ctx.lineCap = 'round';
     ctx.stroke();
   }
 
-  ctx.fillStyle = bullet.reflected ? '#6ee7b7' : '#fef08a';
-  ctx.strokeStyle = bullet.reflected ? '#10b981' : '#ef4444';
+  if (isNet) {
+    const netR = bullet.radius;
+    const spin = bullet.id * 0.7 + (bullet.x + bullet.y) * 0.02;
+    ctx.translate(bullet.x, bullet.y);
+    ctx.rotate(spin);
+
+    ctx.fillStyle = 'rgba(52, 211, 153, 0.24)';
+    ctx.strokeStyle = '#6ee7b7';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, netR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Crossed net mesh lines
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+    ctx.lineWidth = 1.4;
+    for (let d = -netR + 5; d <= netR - 5; d += 7) {
+      const span = Math.sqrt(Math.max(0, netR * netR - d * d));
+      ctx.beginPath();
+      ctx.moveTo(d, -span);
+      ctx.lineTo(d, span);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-span, d);
+      ctx.lineTo(span, d);
+      ctx.stroke();
+    }
+
+    // 4 weighted net corner knots
+    ctx.fillStyle = '#fbbf24';
+    [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2].forEach((ang) => {
+      ctx.beginPath();
+      ctx.arc(Math.cos(ang) * netR, Math.sin(ang) * netR, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+    return;
+  }
+
+  ctx.fillStyle = isRubber ? '#bae6fd' : bullet.reflected ? '#6ee7b7' : '#fef08a';
+  ctx.strokeStyle = isRubber ? '#0284c7' : bullet.reflected ? '#10b981' : '#ef4444';
   ctx.lineWidth = 2.6;
   ctx.beginPath();
   ctx.arc(bullet.x, bullet.y, bullet.radius, 0, Math.PI * 2);
@@ -1405,7 +1669,7 @@ export function drawOffscreenIndicators(
   }
 
   if (escortedAggressorsCount > 0) {
-    drawPin(DETENTION_ZONE.x, DETENTION_ZONE.y, '#38bdf8', 'Retén', true);
+    drawPin(DETENTION_ZONE.x, DETENTION_ZONE.y, '#38bdf8', 'Puesto Policial', true);
   }
 
   for (const a of animals) {

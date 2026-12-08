@@ -62,6 +62,7 @@ interface GameCanvasProps {
   gameState: GameState;
   difficulty: DifficultyId;
   aggressorMode: AggressorActionMode;
+  onSelectAggressorMode: (mode: AggressorActionMode) => void;
   selectedBiome: SelectedBiomeSetting;
   onSelectBiome: (biome: SelectedBiomeSetting) => void;
   wave: number;
@@ -175,6 +176,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   gameState,
   difficulty,
   aggressorMode,
+  onSelectAggressorMode,
   selectedBiome,
   onSelectBiome,
   wave,
@@ -191,7 +193,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const [touchDashCd, setTouchDashCd] = useState(0);
   const [touchWhistleCd, setTouchWhistleCd] = useState(0);
-  const [touchCaptureReady, setTouchCaptureReady] = useState(false);
+  const [touchNonLethalCd, setTouchNonLethalCd] = useState(0);
 
   const waveCfg = getWaveConfig(wave);
   const activeBiome: BiomeId =
@@ -262,14 +264,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     perfectBlocks: 0,
     poachersDisarmed: 0,
     detainedCount: 0,
-    eliminatedCount: 0,
     policeHandedOver: 0,
     policeTimer: 0,
     policePatrol: {
       active: false,
       phase: 'arriving',
+      mode: 'post',
+      fromRight: false,
       x: -95,
       y: DETENTION_ZONE.y + 44,
+      targetX: DETENTION_ZONE.x - 16,
+      targetY: DETENTION_ZONE.y + 44,
       timer: 0,
     } as PolicePatrol,
     trapsDisarmed: 0,
@@ -306,6 +311,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       dashDirY: -1,
       whistleCooldown: 0,
       whistlePulseTimer: 0,
+      nonLethalCooldown: 0,
+      pepperSprayTimer: 0,
+      pepperSprayAngle: 0,
       stridePhase: 0,
       isMoving: false,
       moveTargetX: null,
@@ -367,14 +375,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     sim.perfectBlocks = 0;
     sim.poachersDisarmed = 0;
     sim.detainedCount = 0;
-    sim.eliminatedCount = 0;
     sim.policeHandedOver = 0;
     sim.policeTimer = 0;
     sim.policePatrol = {
       active: false,
       phase: 'arriving',
+      mode: 'post',
+      fromRight: false,
       x: -95,
       y: DETENTION_ZONE.y + 44,
+      targetX: DETENTION_ZONE.x - 16,
+      targetY: DETENTION_ZONE.y + 44,
       timer: 0,
     };
     sim.trapsDisarmed = 0;
@@ -408,6 +419,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     sim.ranger.shieldActive = true;
     sim.ranger.dashCooldown = 0;
     sim.ranger.whistleCooldown = 0;
+    sim.ranger.nonLethalCooldown = 0;
+    sim.ranger.pepperSprayTimer = 0;
     sim.ranger.wideShieldTimer = 0;
     sim.ranger.speedBoostTimer = 0;
 
@@ -606,141 +619,196 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       }
     };
 
-    const triggerApprehend = () => {
+    const triggerNonLethalTool = () => {
       if (gameState !== 'PLAYING') return;
       const r = sim.ranger;
       const diffCfg = DIFFICULTIES[difficulty];
 
-      let bestIndex = -1;
-      let bestDist = 155;
-      for (let i = 0; i < sim.poachers.length; i++) {
-        const p = sim.poachers[i];
-        if (p.state === 'escorted' || p.state === 'detained') continue;
-        const dist = Math.hypot(p.x - r.x, p.y - r.y);
-        if (dist <= bestDist) {
-          if (bestIndex === -1 || p.state === 'stunned' || dist < bestDist) {
-            bestDist = dist;
-            bestIndex = i;
-          }
-        }
-      }
-
-      if (bestIndex === -1) {
-        sim.texts.push({
-          x: r.x,
-          y: r.y - 44,
-          text: 'Acércate más al agresor (R)',
-          color: '#fde68a',
-          life: 0.75,
-          maxLife: 0.75,
-        });
-        return;
-      }
-
-      const targetPoacher = sim.poachers[bestIndex];
+      // If already standing right beside a disabled poacher with free escort capacity, hook to drag
       const escortedCount = sim.poachers.filter((p) => p.state === 'escorted').length;
-
-      if (aggressorMode === 'aprehender' && escortedCount >= 3) {
-        targetPoacher.state = 'stunned';
-        targetPoacher.timer = 2.5;
+      const nearbyStunned = sim.poachers.find(
+        (p) => p.state === 'stunned' && Math.hypot(p.x - r.x, p.y - r.y) <= 82
+      );
+      if (nearbyStunned && escortedCount < 3 && r.nonLethalCooldown > 0) {
+        nearbyStunned.state = 'escorted';
+        nearbyStunned.timer = 0;
+        sim.detainedCount += 1;
+        soundEngine.playApprehend(false);
         sim.texts.push({
-          x: r.x,
-          y: r.y - 46,
-          text: '¡Custodia llena (3)! Llévalos al Retén',
-          color: '#38bdf8',
-          life: 1.0,
-          maxLife: 1.0,
+          x: nearbyStunned.x,
+          y: nearbyStunned.y - 40,
+          text: '¡Arrastrando al Puesto Policial!',
+          color: '#7dd3fc',
+          life: 1.2,
+          maxLife: 1.2,
         });
         return;
       }
 
-      if (targetPoacher.targetAnimalId !== null) {
-        const target = sim.animals.find((a) => a.id === targetPoacher.targetAnimalId);
-        if (target) target.targetedByPoacherId = null;
-        targetPoacher.targetAnimalId = null;
-      }
+      if (r.nonLethalCooldown > 0) return;
 
-      const pts = Math.round((aggressorMode === 'aprehender' ? 280 : 260) * diffCfg.scoreMultiplier);
-      sim.score += pts;
-      sim.hitStopTimer = 0.035;
-      sim.screenShake = Math.max(sim.screenShake, 7);
-      if (aggressorMode === 'eliminar') {
-        soundEngine.playPoacherEliminatedTriumph();
-      } else {
-        soundEngine.playApprehend(false);
-      }
-      soundEngine.playRescueChime(2);
+      let toolAngle = sim.mouseMovedRecently
+        ? Math.atan2(sim.mouseY - r.y, sim.mouseX - r.x)
+        : r.aimAngle;
 
-      if (aggressorMode === 'eliminar') {
-        sim.poachers.splice(bestIndex, 1);
-        sim.poachersDisarmed += 1;
-        sim.eliminatedCount += 1;
-      } else {
-        sim.poachersDisarmed += 1;
-        sim.detainedCount += 1;
-        const nearReten =
-          Math.hypot(r.x - DETENTION_ZONE.x, r.y - DETENTION_ZONE.y) < DETENTION_ZONE.radius + 70;
-        if (nearReten) {
-          const penIdx = sim.poachers.filter((p) => p.state === 'detained').length;
-          targetPoacher.state = 'detained';
-          targetPoacher.x = DETENTION_ZONE.x + ((penIdx % 3) - 1) * 24;
-          targetPoacher.y = DETENTION_ZONE.y + (penIdx >= 3 ? 8 : -8);
-          if (!sim.policePatrol.active) {
-            if (sim.policeTimer <= 0) sim.policeTimer = 9.0;
-            if (penIdx + 1 >= 3) sim.policeTimer = Math.min(sim.policeTimer, 1.5);
+      if (!sim.mouseMovedRecently) {
+        let nearestDist = aggressorMode === 'gas_pimienta' ? 245 : 650;
+        for (const p of sim.poachers) {
+          if (p.state === 'escorted' || p.state === 'detained' || p.state === 'stunned') continue;
+          const d = Math.hypot(p.x - r.x, p.y - r.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            toolAngle = Math.atan2(p.y - r.y, p.x - r.x);
           }
-        } else {
-          targetPoacher.state = 'escorted';
-          targetPoacher.timer = 0;
         }
       }
 
-      sim.shockwaves.push({
-        x: targetPoacher.x,
-        y: targetPoacher.y,
-        radius: 16,
-        maxRadius: 68,
-        life: 0.3,
-        maxLife: 0.3,
-        color: aggressorMode === 'eliminar' ? '#f87171' : '#38bdf8',
-      });
-      for (let i = 0; i < 16; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const speed = 70 + Math.random() * 140;
-        sim.particles.push({
-          x: targetPoacher.x,
-          y: targetPoacher.y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          life: 0.45,
-          maxLife: 0.45,
-          size: 3.5 + Math.random() * 3,
-          color: aggressorMode === 'eliminar' ? '#fca5a5' : '#7dd3fc',
-        });
-      }
-      sim.texts.push({
-        x: targetPoacher.x,
-        y: targetPoacher.y - 40,
-        text:
-          aggressorMode === 'eliminar'
-            ? `¡Agresor eliminado! +${pts}`
-            : targetPoacher.state === 'detained'
-              ? `¡Al Retén! +${pts} · Policía en camino`
-              : `¡En custodia! Llévalo al Retén (+${pts})`,
-        color: aggressorMode === 'eliminar' ? '#fca5a5' : '#7dd3fc',
-        life: 1.3,
-        maxLife: 1.3,
-      });
+      if (aggressorMode === 'gas_pimienta') {
+        r.nonLethalCooldown = 1.05;
+        r.pepperSprayTimer = 0.35;
+        r.pepperSprayAngle = toolAngle;
+        soundEngine.playPepperSpray();
 
-      const dropChance = sim.lives < diffCfg.maxLives ? 0.75 : 0.45;
-      if (sim.pickups.length < 3 && Math.random() < dropChance) {
-        sim.pickups.push({
+        // Orange-amber mist particles along the spray cone
+        for (let i = 0; i < 22; i++) {
+          const spread = (Math.random() - 0.5) * 1.05;
+          const ang = toolAngle + spread;
+          const speed = 150 + Math.random() * 260;
+          sim.particles.push({
+            x: r.x + Math.cos(ang) * 24,
+            y: r.y - 8 + Math.sin(ang) * 24,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            life: 0.38,
+            maxLife: 0.38,
+            size: 4.5 + Math.random() * 4,
+            color: i % 2 === 0 ? '#fb923c' : '#fde047',
+          });
+        }
+
+        let affected = 0;
+        for (const p of sim.poachers) {
+          if (p.state === 'escorted' || p.state === 'detained') continue;
+          const dx = p.x - r.x;
+          const dy = p.y - r.y;
+          const dist = Math.hypot(dx, dy);
+          const angDiff = Math.abs(normalizeAngle(Math.atan2(dy, dx) - toolAngle));
+          if (dist <= 90 || (dist <= 245 && angDiff <= 0.65)) {
+            if (p.targetAnimalId !== null) {
+              const target = sim.animals.find((a) => a.id === p.targetAnimalId);
+              if (target) target.targetedByPoacherId = null;
+              p.targetAnimalId = null;
+            }
+            const wasActive = p.state !== 'stunned';
+            p.state = 'stunned';
+            p.stunReason = 'gas';
+            p.stunAge = 0;
+            p.timer = 9.0;
+            affected += 1;
+            if (wasActive) {
+              sim.poachersDisarmed += 1;
+              const pts = Math.round(200 * diffCfg.scoreMultiplier);
+              sim.score += pts;
+              sim.texts.push({
+                x: p.x,
+                y: p.y - 42,
+                text: `¡Gas pimienta! +${pts} · Arrástralo o espera policía`,
+                color: '#fdba74',
+                life: 1.4,
+                maxLife: 1.4,
+              });
+            }
+          }
+        }
+
+        if (affected > 0) {
+          sim.hitStopTimer = 0.025;
+          sim.screenShake = Math.max(sim.screenShake, 5);
+          soundEngine.playPoacherStunned();
+        } else {
+          sim.texts.push({
+            x: r.x,
+            y: r.y - 44,
+            text: 'Gas pimienta (apunta hacia un cazador)',
+            color: '#fdba74',
+            life: 0.85,
+            maxLife: 0.85,
+          });
+        }
+        return;
+      }
+
+      // Bala de goma o Red capturadora (no letal, a distancia)
+      if (sim.mouseMovedRecently) {
+        let bestCursorDist = 72;
+        for (const p of sim.poachers) {
+          if (p.state === 'escorted' || p.state === 'detained') continue;
+          const dc = Math.hypot(p.x - sim.mouseX, p.y - sim.mouseY);
+          if (dc < bestCursorDist) {
+            bestCursorDist = dc;
+            toolAngle = Math.atan2(p.y - r.y, p.x - r.x);
+          }
+        }
+      }
+
+      if (aggressorMode === 'red_captura') {
+        r.nonLethalCooldown = 0.95;
+        soundEngine.playNetThrow();
+        const netSpeed = 620;
+        sim.bullets.push({
           id: sim.nextEntityId++,
-          kind: sim.lives < diffCfg.maxLives ? 'baya' : 'amuleto',
-          x: Math.max(160, Math.min(ARENA_WIDTH - 160, targetPoacher.x)),
-          y: Math.max(160, Math.min(ARENA_HEIGHT - 220, targetPoacher.y)),
-          ttl: 18,
-          bobPhase: 0,
+          x: r.x + Math.cos(toolAngle) * 34,
+          y: r.y - 8 + Math.sin(toolAngle) * 34,
+          vx: Math.cos(toolAngle) * netSpeed,
+          vy: Math.sin(toolAngle) * netSpeed,
+          reflected: true,
+          nonLethalKind: 'net',
+          radius: 20,
+          trail: [],
+        });
+        for (let i = 0; i < 10; i++) {
+          const ang = toolAngle + (Math.random() - 0.5) * 0.6;
+          const speed = 80 + Math.random() * 140;
+          sim.particles.push({
+            x: r.x + Math.cos(toolAngle) * 34,
+            y: r.y - 8 + Math.sin(toolAngle) * 34,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            life: 0.28,
+            maxLife: 0.28,
+            size: 3.5,
+            color: '#6ee7b7',
+          });
+        }
+        return;
+      }
+
+      r.nonLethalCooldown = 0.85;
+      soundEngine.playRubberBullet();
+      const rubberSpeed = 700;
+      sim.bullets.push({
+        id: sim.nextEntityId++,
+        x: r.x + Math.cos(toolAngle) * 34,
+        y: r.y - 8 + Math.sin(toolAngle) * 34,
+        vx: Math.cos(toolAngle) * rubberSpeed,
+        vy: Math.sin(toolAngle) * rubberSpeed,
+        reflected: true,
+        nonLethalKind: 'rubber',
+        radius: 7.5,
+        trail: [],
+      });
+      for (let i = 0; i < 8; i++) {
+        const ang = toolAngle + (Math.random() - 0.5) * 0.5;
+        const speed = 90 + Math.random() * 140;
+        sim.particles.push({
+          x: r.x + Math.cos(toolAngle) * 34,
+          y: r.y - 8 + Math.sin(toolAngle) * 34,
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed,
+          life: 0.25,
+          maxLife: 0.25,
+          size: 3,
+          color: '#7dd3fc',
         });
       }
     };
@@ -783,7 +851,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         triggerWhistle();
       }
       if (e.code === 'KeyR') {
-        triggerApprehend();
+        triggerNonLethalTool();
       }
     };
 
@@ -820,7 +888,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         triggerWhistle: () => void;
         triggerApprehend: () => void;
       }
-    ).triggerApprehend = triggerApprehend;
+    ).triggerApprehend = triggerNonLethalTool;
 
     return () => {
       window.removeEventListener('keydown', onKeyDown);
@@ -992,6 +1060,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       if (r.dashCooldown > 0) r.dashCooldown = Math.max(0, r.dashCooldown - dt);
       if (r.whistleCooldown > 0) r.whistleCooldown = Math.max(0, r.whistleCooldown - dt);
       if (r.whistlePulseTimer > 0) r.whistlePulseTimer = Math.max(0, r.whistlePulseTimer - dt);
+      if (r.nonLethalCooldown > 0) r.nonLethalCooldown = Math.max(0, r.nonLethalCooldown - dt);
+      if (r.pepperSprayTimer > 0) r.pepperSprayTimer = Math.max(0, r.pepperSprayTimer - dt);
       if (r.wideShieldTimer > 0) r.wideShieldTimer = Math.max(0, r.wideShieldTimer - dt);
       if (r.speedBoostTimer > 0) r.speedBoostTimer = Math.max(0, r.speedBoostTimer - dt);
 
@@ -1401,7 +1471,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             spawnParticles(DETENTION_ZONE.x, DETENTION_ZONE.y, '#38bdf8', 12);
 
             if (!sim.policePatrol.active) {
-              if (sim.policeTimer <= 0) sim.policeTimer = 9.0;
+              if (sim.policeTimer <= 0) sim.policeTimer = 6.5;
               if (detainedCountNow >= 3) {
                 sim.policeTimer = Math.min(sim.policeTimer, 1.5);
               }
@@ -1410,7 +1480,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             sim.texts.push({
               x: DETENTION_ZONE.x,
               y: DETENTION_ZONE.y - 46,
-              text: `¡Al Retén! +${depositPts} · Policía en camino`,
+              text: `¡Al Puesto Policial! +${depositPts} · Policía en camino`,
               color: '#7dd3fc',
               life: 1.25,
               maxLife: 1.25,
@@ -1427,11 +1497,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
         const distToRanger = Math.hypot(p.x - r.x, p.y - r.y);
         const caughtByDash = r.dashTimer > 0 && distToRanger < 72;
-        const caughtWhileStunned = p.state === 'stunned' && distToRanger < 60;
+        const caughtWhileStunned = p.state === 'stunned' && distToRanger < 64;
         if (caughtByDash || caughtWhileStunned) {
-          if (aggressorMode === 'aprehender' && escortedCountNow >= 3) {
+          if (escortedCountNow >= 3) {
             p.state = 'stunned';
-            p.timer = Math.max(p.timer, 2.2);
+            p.timer = Math.max(p.timer, 3.0);
             remainingPoachers.push(p);
             continue;
           }
@@ -1441,14 +1511,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             if (t) t.targetedByPoacherId = null;
             p.targetAnimalId = null;
           }
-          sim.poachersDisarmed += 1;
+          if (p.state !== 'stunned') {
+            sim.poachersDisarmed += 1;
+          }
           const pts = Math.round(250 * diffCfg.scoreMultiplier);
           sim.score += pts;
           sim.hitStopTimer = 0.03;
           sim.screenShake = Math.max(sim.screenShake, 6);
-          soundEngine.playApprehend(aggressorMode === 'eliminar');
+          soundEngine.playApprehend(false);
           soundEngine.playRescueChime(2);
-          spawnParticles(p.x, p.y, aggressorMode === 'eliminar' ? '#fca5a5' : '#7dd3fc', 16);
+          spawnParticles(p.x, p.y, '#7dd3fc', 16);
           sim.shockwaves.push({
             x: p.x,
             y: p.y,
@@ -1456,21 +1528,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             maxRadius: 62,
             life: 0.28,
             maxLife: 0.28,
-            color: aggressorMode === 'eliminar' ? '#f87171' : '#38bdf8',
+            color: '#38bdf8',
           });
-
-          if (aggressorMode === 'eliminar') {
-            sim.eliminatedCount += 1;
-            sim.texts.push({
-              x: p.x,
-              y: p.y - 38,
-              text: `¡Agresor eliminado! +${pts}`,
-              color: '#fca5a5',
-              life: 1.15,
-              maxLife: 1.15,
-            });
-            continue;
-          }
 
           sim.detainedCount += 1;
           escortedCountNow += 1;
@@ -1479,7 +1538,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           sim.texts.push({
             x: p.x,
             y: p.y - 38,
-            text: `¡En custodia! Llévalo al Retén (+${pts})`,
+            text: `¡Arrastrando al Puesto! (+${pts})`,
             color: '#7dd3fc',
             life: 1.25,
             maxLife: 1.25,
@@ -1509,6 +1568,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         }
 
         if (p.state === 'stunned') {
+          p.stunAge = (p.stunAge ?? 0) + dt;
           p.timer -= dt;
           if (p.timer <= 0) {
             if (p.shotsFired >= p.maxShots) continue;
@@ -1603,50 +1663,124 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       }
       sim.poachers = remainingPoachers;
 
-      // Update Retén Policial countdown and police patrol vehicle pickup
+      // Update Puesto Policial countdown and police patrol vehicle pickup (post OR direct field pickup)
       const detainedInPen = sim.poachers.filter((p) => p.state === 'detained');
-      if (detainedInPen.length > 0 && !sim.policePatrol.active) {
+      const waitingStunned = sim.poachers.filter(
+        (p) => p.state === 'stunned' && (p.stunAge ?? 0) >= (p.stunReason === 'red' ? 1.5 : 2.5)
+      );
+
+      if ((detainedInPen.length > 0 || waitingStunned.length > 0) && !sim.policePatrol.active) {
         if (sim.policeTimer <= 0) {
-          sim.policeTimer = detainedInPen.length >= 3 ? 1.5 : 9.0;
+          sim.policeTimer = detainedInPen.length >= 3 ? 1.5 : detainedInPen.length > 0 ? 5.5 : 1.5;
         }
         sim.policeTimer -= dt;
         if (sim.policeTimer <= 0) {
           sim.policeTimer = 0;
-          sim.policePatrol = {
-            active: true,
-            phase: 'arriving',
-            x: -95,
-            y: DETENTION_ZONE.y + 44,
-            timer: 0,
-          };
+          if (detainedInPen.length > 0) {
+            sim.policePatrol = {
+              active: true,
+              phase: 'arriving',
+              mode: 'post',
+              fromRight: false,
+              x: -95,
+              y: DETENTION_ZONE.y + 44,
+              targetX: DETENTION_ZONE.x - 16,
+              targetY: DETENTION_ZONE.y + 44,
+              timer: 0,
+              arrestX: DETENTION_ZONE.x,
+              arrestY: DETENTION_ZONE.y,
+            };
+          } else if (waitingStunned.length > 0) {
+            const target = waitingStunned[0];
+            target.timer = Math.max(target.timer, 6.0);
+            const fromRight = target.x > ARENA_WIDTH / 2;
+            sim.policePatrol = {
+              active: true,
+              phase: 'arriving',
+              mode: 'field',
+              fromRight,
+              x: fromRight ? ARENA_WIDTH + 95 : -95,
+              y: target.y + 18,
+              targetX: fromRight
+                ? Math.min(ARENA_WIDTH - 95, target.x + 56)
+                : Math.max(95, target.x - 56),
+              targetY: target.y + 18,
+              timer: 0,
+              arrestX: target.x,
+              arrestY: target.y,
+            };
+          }
         }
-      } else if (detainedInPen.length === 0 && !sim.policePatrol.active) {
+      } else if (detainedInPen.length === 0 && waitingStunned.length === 0 && !sim.policePatrol.active) {
         sim.policeTimer = 0;
       }
 
       if (sim.policePatrol.active) {
         const pat = sim.policePatrol;
         if (pat.phase === 'arriving') {
-          pat.x += 265 * dt;
-          if (pat.x >= DETENTION_ZONE.x - 16) {
-            pat.x = DETENTION_ZONE.x - 16;
+          const dx = pat.targetX - pat.x;
+          const dy = pat.targetY - pat.y;
+          const dist = Math.hypot(dx, dy);
+          const step = 315 * dt;
+          if (dist <= step) {
+            pat.x = pat.targetX;
+            pat.y = pat.targetY;
             pat.phase = 'loading';
-            pat.timer = 0.85;
+            pat.timer = 1.45;
+          } else {
+            pat.x += (dx / dist) * step;
+            pat.y += (dy / dist) * step;
           }
         } else if (pat.phase === 'loading') {
+          if (pat.mode === 'field') {
+            for (const p of sim.poachers) {
+              if (
+                p.state === 'stunned' &&
+                Math.hypot(p.x - (pat.arrestX ?? pat.x), p.y - (pat.arrestY ?? pat.y)) <= 185
+              ) {
+                p.timer = Math.max(p.timer, 2.0);
+                pat.arrestX = p.x;
+                pat.arrestY = p.y;
+                break;
+              }
+            }
+          }
           pat.timer -= dt;
           if (pat.timer <= 0) {
-            const collected = sim.poachers.filter((p) => p.state === 'detained').length;
-            sim.poachers = sim.poachers.filter((p) => p.state !== 'detained');
+            let collected = 0;
+            if (pat.mode === 'post') {
+              const postList = sim.poachers.filter((p) => p.state === 'detained');
+              collected = postList.length;
+              sim.poachers = sim.poachers.filter((p) => p.state !== 'detained');
+            } else {
+              const refX = pat.arrestX ?? pat.x;
+              const refY = pat.arrestY ?? pat.y;
+              const nextPoachers: PoacherEntity[] = [];
+              for (const p of sim.poachers) {
+                if (
+                  p.state === 'stunned' &&
+                  Math.hypot(p.x - refX, p.y - refY) <= 185
+                ) {
+                  collected += 1;
+                } else {
+                  nextPoachers.push(p);
+                }
+              }
+              sim.poachers = nextPoachers;
+            }
+
             if (collected > 0) {
               sim.policeHandedOver += collected;
-              const bonus = Math.round(collected * 150 * diffCfg.scoreMultiplier);
+              const perUnit = pat.mode === 'post' ? 150 : 180;
+              const bonus = Math.round(collected * perUnit * diffCfg.scoreMultiplier);
               sim.score += bonus;
               soundEngine.playPolicePickup();
-              spawnParticles(DETENTION_ZONE.x, DETENTION_ZONE.y, '#38bdf8', 18);
+              const fxX = pat.arrestX ?? pat.x;
+              const fxY = pat.arrestY ?? pat.y;
+              spawnParticles(fxX, fxY - 10, '#38bdf8', 18);
               sim.shockwaves.push({
-                x: DETENTION_ZONE.x,
-                y: DETENTION_ZONE.y,
+                x: fxX,
+                y: fxY - 10,
                 radius: 22,
                 maxRadius: 76,
                 life: 0.35,
@@ -1654,9 +1788,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 color: '#38bdf8',
               });
               sim.texts.push({
-                x: DETENTION_ZONE.x,
-                y: DETENTION_ZONE.y - 52,
-                text: `¡Policía retiró ${collected} por maltrato animal! +${bonus}`,
+                x: fxX,
+                y: fxY - 48,
+                text:
+                  pat.mode === 'post'
+                    ? `¡La policía detuvo a ${collected} en el Puesto! +${bonus}`
+                    : `¡Detenido por la Policía! +${bonus}`,
                 color: '#7dd3fc',
                 life: 1.5,
                 maxLife: 1.5,
@@ -1665,8 +1802,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             pat.phase = 'departing';
           }
         } else {
-          pat.x -= 280 * dt;
-          if (pat.x < -115) {
+          pat.x += (pat.fromRight ? 1 : -1) * 310 * dt;
+          if ((!pat.fromRight && pat.x < -115) || (pat.fromRight && pat.x > ARENA_WIDTH + 115)) {
             pat.active = false;
           }
         }
@@ -1835,8 +1972,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             if (poacher.state === 'escorted' || poacher.state === 'detained') continue;
             if (Math.hypot(b.x - poacher.x, b.y - poacher.y) < 32 + b.radius) {
               hitPoacher = true;
-              const eliminateNow =
-                aggressorMode === 'eliminar' || poacher.state === 'stunned';
 
               if (poacher.targetAnimalId !== null) {
                 const t = sim.animals.find((a) => a.id === poacher.targetAnimalId);
@@ -1844,61 +1979,51 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 poacher.targetAnimalId = null;
               }
 
-              if (eliminateNow) {
-                sim.poachers.splice(pi, 1);
+              const wasActive = poacher.state !== 'stunned';
+              const isNetHit = b.nonLethalKind === 'net';
+              const isRubberHit = b.nonLethalKind === 'rubber';
+              poacher.state = 'stunned';
+              poacher.stunReason = isNetHit ? 'red' : isRubberHit ? 'goma' : 'reflejo';
+              poacher.stunAge = 0;
+              poacher.timer = isNetHit ? 11.0 : 9.0;
+
+              if (wasActive) {
                 sim.poachersDisarmed += 1;
-                sim.eliminatedCount += 1;
-                const pts = Math.round(280 * diffCfg.scoreMultiplier);
-                sim.score += pts;
-                sim.hitStopTimer = 0.036;
-                sim.screenShake = Math.max(sim.screenShake, 8);
-                soundEngine.playApprehend(true);
-                spawnParticles(poacher.x, poacher.y, '#fca5a5', 20);
-                sim.shockwaves.push({
-                  x: poacher.x,
-                  y: poacher.y,
-                  radius: 16,
-                  maxRadius: 60,
-                  life: 0.28,
-                  maxLife: 0.28,
-                  color: '#f87171',
-                });
-                sim.texts.push({
-                  x: poacher.x,
-                  y: poacher.y - 36,
-                  text: `¡Agresor eliminado! +${pts}`,
-                  color: '#fca5a5',
-                  life: 1.15,
-                  maxLife: 1.15,
-                });
-              } else {
-                poacher.state = 'stunned';
-                poacher.timer = 4.5;
-                sim.poachersDisarmed += 1;
-                const pts = Math.round(180 * diffCfg.scoreMultiplier);
-                sim.score += pts;
-                sim.hitStopTimer = 0.032;
-                sim.screenShake = Math.max(sim.screenShake, 7);
-                soundEngine.playPoacherStunned();
-                spawnParticles(poacher.x, poacher.y, '#fbbf24', 18);
-                sim.shockwaves.push({
-                  x: poacher.x,
-                  y: poacher.y,
-                  radius: 14,
-                  maxRadius: 52,
-                  life: 0.25,
-                  maxLife: 0.25,
-                  color: '#fbbf24',
-                });
-                sim.texts.push({
-                  x: poacher.x,
-                  y: poacher.y - 36,
-                  text: `¡Aturdido! Acércate o pulsa R`,
-                  color: '#fde047',
-                  life: 1.2,
-                  maxLife: 1.2,
-                });
               }
+              const pts = Math.round(
+                (isNetHit ? 210 : isRubberHit ? 200 : 180) * diffCfg.scoreMultiplier
+              );
+              sim.score += pts;
+              sim.hitStopTimer = 0.03;
+              sim.screenShake = Math.max(sim.screenShake, 6);
+              if (isNetHit) {
+                soundEngine.playApprehend(false);
+              } else {
+                soundEngine.playPoacherStunned();
+              }
+              const fxColor = isNetHit ? '#34d399' : isRubberHit ? '#38bdf8' : '#fbbf24';
+              spawnParticles(poacher.x, poacher.y, fxColor, 18);
+              sim.shockwaves.push({
+                x: poacher.x,
+                y: poacher.y,
+                radius: 14,
+                maxRadius: 56,
+                life: 0.26,
+                maxLife: 0.26,
+                color: fxColor,
+              });
+              sim.texts.push({
+                x: poacher.x,
+                y: poacher.y - 38,
+                text: isNetHit
+                  ? `¡Envuelto en red! +${pts} · Policía en camino`
+                  : isRubberHit
+                    ? `¡Bala de goma! +${pts} · Arrástralo o espera policía`
+                    : `¡Desactivado! +${pts} · Arrástralo o espera policía`,
+                color: isNetHit ? '#6ee7b7' : isRubberHit ? '#7dd3fc' : '#fde047',
+                life: 1.35,
+                maxLife: 1.35,
+              });
 
               const dropChance = sim.lives < diffCfg.maxLives ? 0.75 : 0.5;
               if (sim.pickups.length < 3 && Math.random() < dropChance) {
@@ -1988,7 +2113,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             perfectBlocks: sim.perfectBlocks,
             poachersDisarmed: sim.poachersDisarmed,
             detainedCount: sim.detainedCount,
-            eliminatedCount: sim.eliminatedCount,
             policeHandedOver: sim.policeHandedOver,
             trapsDisarmed: sim.trapsDisarmed,
             lostAnimals: sim.lostAnimals,
@@ -2009,7 +2133,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             perfectBlocks: sim.perfectBlocks,
             poachersDisarmed: sim.poachersDisarmed,
             detainedCount: sim.detainedCount,
-            eliminatedCount: sim.eliminatedCount,
             policeHandedOver: sim.policeHandedOver,
             trapsDisarmed: sim.trapsDisarmed,
             lostAnimals: sim.lostAnimals,
@@ -2174,12 +2297,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         const sim = simRef.current;
         const dashRatio = Math.min(1, sim.ranger.dashCooldown / 1.35);
         const whistleRatio = Math.min(1, sim.ranger.whistleCooldown / 7.0);
+        const nonLethalBaseCd =
+          aggressorMode === 'gas_pimienta'
+            ? 1.05
+            : aggressorMode === 'red_captura'
+              ? 0.95
+              : 0.85;
+        const nonLethalRatio = Math.min(1, sim.ranger.nonLethalCooldown / nonLethalBaseCd);
         const captureReadyCount = sim.poachers.filter(
           (p) =>
             p.state !== 'escorted' &&
             p.state !== 'detained' &&
             (p.state === 'stunned' ||
-              Math.hypot(p.x - sim.ranger.x, p.y - sim.ranger.y) <= 155)
+              Math.hypot(p.x - sim.ranger.x, p.y - sim.ranger.y) <= 220)
         ).length;
         const escortedAggressors = sim.poachers.filter((p) => p.state === 'escorted').length;
         const penWaitingCount = sim.poachers.filter((p) => p.state === 'detained').length;
@@ -2191,7 +2321,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
         setTouchDashCd(dashRatio);
         setTouchWhistleCd(whistleRatio);
-        setTouchCaptureReady(captureReadyCount > 0);
+        setTouchNonLethalCd(nonLethalRatio);
         onHudUpdate({
           score: sim.score,
           wave,
@@ -2206,6 +2336,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           maxFollowCapacity: MAX_FOLLOW_CAPACITY,
           dashCooldownRatio: dashRatio,
           whistleCooldownRatio: whistleRatio,
+          nonLethalCooldownRatio: nonLethalRatio,
           shieldActive: true,
           wideShieldTimer: sim.ranger.wideShieldTimer,
           speedBoostTimer: sim.ranger.speedBoostTimer,
@@ -2216,7 +2347,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           captureReadyPoachers: captureReadyCount,
           activeTraps: sim.traps.length,
           detainedCount: sim.detainedCount,
-          eliminatedCount: sim.eliminatedCount,
           escortedAggressors,
           penWaitingCount,
           policeEta,
@@ -2278,14 +2408,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       (simRef.current as unknown as { triggerDash?: () => void }).triggerDash?.();
     } else {
       const r = simRef.current.ranger;
-      const tappedNearbyPoacher = simRef.current.poachers.some(
+      const maxTapRange = aggressorMode === 'gas_pimienta' ? 245 : Infinity;
+      const tappedActivePoacher = simRef.current.poachers.some(
         (p) =>
           p.state !== 'escorted' &&
           p.state !== 'detained' &&
+          p.state !== 'stunned' &&
           Math.hypot(p.x - coords.x, p.y - coords.y) <= 52 &&
-          Math.hypot(p.x - r.x, p.y - r.y) <= 155
+          Math.hypot(p.x - r.x, p.y - r.y) <= maxTapRange
       );
-      if (tappedNearbyPoacher) {
+      if (tappedActivePoacher) {
         (simRef.current as unknown as { triggerApprehend?: () => void }).triggerApprehend?.();
         return;
       }
@@ -2351,76 +2483,125 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
       {/* Compact Unobstructed Touch Controls below the arena on mobile / touch screens */}
       {gameState === 'PLAYING' && (
-        <div className="flex md:hidden [@media(pointer:coarse)]:flex w-full max-w-[540px] px-2 pt-0.5 pb-1 items-center justify-center gap-3 shrink-0">
-          {/* Orange Circle Thumbstick directly alongside Rescatar / Detener / Eliminar */}
+        <div className="flex md:hidden [@media(pointer:coarse)]:flex flex-col w-full max-w-[540px] px-2 pt-0.5 pb-1 items-center justify-center gap-1.5 shrink-0">
+          {/* 1-tap mode switcher visible on mobile screens (< 640px) */}
           <div
-            onTouchStart={handleTouchPad}
-            onTouchMove={handleTouchPad}
-            onTouchEnd={() => {
-              simRef.current.touchMoveX = 0;
-              simRef.current.touchMoveY = 0;
-              setKnobOffset({ x: 0, y: 0 });
-            }}
-            className="relative w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-[#142a21] border-2 border-emerald-700/70 shadow-inner flex items-center justify-center touch-none shrink-0"
-            aria-label="Mover guardabosques con el pulgar"
+            className="flex sm:hidden items-center justify-center gap-1 rounded-lg border border-emerald-800/70 bg-[#0f221b] p-0.5 w-full max-w-[340px]"
+            role="group"
+            aria-label="Elegir método no letal (elige uno solo)"
           >
-            <div
-              style={{
-                transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
-              }}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-orange-400 border-2 border-amber-100 shadow-md pointer-events-none"
-            />
+            <button
+              type="button"
+              onClick={() => onSelectAggressorMode('red_captura')}
+              className={`flex-1 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                aggressorMode === 'red_captura'
+                  ? 'bg-emerald-400 text-slate-950'
+                  : 'text-emerald-200/75'
+              }`}
+            >
+              Red
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectAggressorMode('gas_pimienta')}
+              className={`flex-1 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                aggressorMode === 'gas_pimienta'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'text-emerald-200/75'
+              }`}
+            >
+              Gas pimienta
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectAggressorMode('bala_goma')}
+              className={`flex-1 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                aggressorMode === 'bala_goma'
+                  ? 'bg-sky-400 text-slate-950'
+                  : 'text-emerald-200/75'
+              }`}
+            >
+              Bala de goma
+            </button>
           </div>
 
-          {/* Dynamic Primary Action right beside the orange circle: Rescatar OR Detener/Eliminar when capturing a poacher */}
-          <button
-            type="button"
-            onClick={() => {
-              const api = simRef.current as unknown as {
-                triggerApprehend?: () => void;
-                triggerDash?: () => void;
-              };
-              if (touchCaptureReady) {
-                api.triggerApprehend?.();
-              } else {
-                api.triggerDash?.();
+          <div className="flex w-full items-center justify-center gap-2.5">
+            {/* Orange Circle Thumbstick */}
+            <div
+              onTouchStart={handleTouchPad}
+              onTouchMove={handleTouchPad}
+              onTouchEnd={() => {
+                simRef.current.touchMoveX = 0;
+                simRef.current.touchMoveY = 0;
+                setKnobOffset({ x: 0, y: 0 });
+              }}
+              className="relative w-20 h-20 rounded-full bg-[#142a21] border-2 border-emerald-700/70 shadow-inner flex items-center justify-center touch-none shrink-0"
+              aria-label="Mover guardabosques con el pulgar"
+            >
+              <div
+                style={{
+                  transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
+                }}
+                className="w-9 h-9 rounded-full bg-orange-400 border-2 border-amber-100 shadow-md pointer-events-none"
+              />
+            </div>
+
+            {/* Primary Dash / Rescatar button */}
+            <button
+              type="button"
+              onClick={() =>
+                (simRef.current as unknown as { triggerDash?: () => void }).triggerDash?.()
               }
-            }}
-            disabled={!touchCaptureReady && touchDashCd > 0}
-            className={`min-w-[96px] min-h-[56px] px-3.5 rounded-xl border-2 text-xs sm:text-sm font-bold transition-transform active:scale-95 shrink-0 ${
-              touchCaptureReady
-                ? aggressorMode === 'eliminar'
-                  ? 'bg-rose-600 border-rose-200 text-white shadow-lg'
-                  : 'bg-emerald-600 border-emerald-200 text-white shadow-lg'
-                : touchDashCd === 0
+              disabled={touchDashCd > 0}
+              className={`min-w-[82px] min-h-[54px] px-3 rounded-xl border-2 text-xs font-bold transition-transform active:scale-95 shrink-0 ${
+                touchDashCd === 0
                   ? 'bg-amber-500 border-amber-200 text-slate-950 shadow-lg'
                   : 'bg-[#142a21] border-emerald-900 text-amber-200/50'
-            }`}
-          >
-            {touchCaptureReady
-              ? aggressorMode === 'eliminar'
-                ? 'Eliminar'
-                : 'Detener'
-              : touchDashCd === 0
-                ? 'Rescatar'
-                : 'Recarga'}
-          </button>
+              }`}
+            >
+              {touchDashCd === 0 ? 'Rescatar' : 'Recarga'}
+            </button>
 
-          {/* Whistle button */}
-          <button
-            type="button"
-            onClick={() =>
-              (simRef.current as unknown as { triggerWhistle?: () => void }).triggerWhistle?.()
-            }
-            disabled={touchWhistleCd > 0}
-            className={`min-w-[76px] min-h-[56px] px-3 rounded-xl border-2 text-xs sm:text-sm font-bold transition-transform active:scale-95 shrink-0 ${
-              touchWhistleCd === 0
-                ? 'bg-emerald-800 border-emerald-400 text-emerald-50 shadow-lg'
-                : 'bg-[#142a21] border-emerald-900 text-emerald-300/50'
-            }`}
-          >
-            {touchWhistleCd === 0 ? 'Silbato' : `${Math.ceil(touchWhistleCd * 7)}s`}
-          </button>
+            {/* Non-lethal Tool button (Red capturadora, Gas pimienta, or Bala de goma) */}
+            <button
+              type="button"
+              onClick={() =>
+                (simRef.current as unknown as { triggerApprehend?: () => void }).triggerApprehend?.()
+              }
+              disabled={touchNonLethalCd > 0}
+              className={`min-w-[92px] min-h-[54px] px-2.5 rounded-xl border-2 text-xs font-bold transition-transform active:scale-95 shrink-0 ${
+                touchNonLethalCd === 0
+                  ? aggressorMode === 'red_captura'
+                    ? 'bg-emerald-400 border-emerald-100 text-slate-950 shadow-lg'
+                    : aggressorMode === 'gas_pimienta'
+                      ? 'bg-orange-500 border-amber-200 text-slate-950 shadow-lg'
+                      : 'bg-sky-400 border-sky-100 text-slate-950 shadow-lg'
+                  : 'bg-[#142a21] border-emerald-900 text-sky-200/50'
+              }`}
+            >
+              {aggressorMode === 'red_captura'
+                ? 'Lanzar red'
+                : aggressorMode === 'gas_pimienta'
+                  ? 'Gas pimienta'
+                  : 'Bala de goma'}
+            </button>
+
+            {/* Whistle button */}
+            <button
+              type="button"
+              onClick={() =>
+                (simRef.current as unknown as { triggerWhistle?: () => void }).triggerWhistle?.()
+              }
+              disabled={touchWhistleCd > 0}
+              className={`min-w-[68px] min-h-[54px] px-2.5 rounded-xl border-2 text-xs font-bold transition-transform active:scale-95 shrink-0 ${
+                touchWhistleCd === 0
+                  ? 'bg-emerald-800 border-emerald-400 text-emerald-50 shadow-lg'
+                  : 'bg-[#142a21] border-emerald-900 text-emerald-300/50'
+              }`}
+            >
+              {touchWhistleCd === 0 ? 'Silbato' : `${Math.ceil(touchWhistleCd * 7)}s`}
+            </button>
+          </div>
         </div>
       )}
     </div>

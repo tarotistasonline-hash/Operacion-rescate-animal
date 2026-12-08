@@ -43,7 +43,7 @@ function writeStoredNumber(key: string, value: number) {
 export default function App() {
   const [gameState, setGameState] = useState<GameState>('PLAYING');
   const [difficulty, setDifficulty] = useState<DifficultyId>('protector');
-  const [aggressorMode, setAggressorMode] = useState<AggressorActionMode>('aprehender');
+  const [aggressorMode, setAggressorMode] = useState<AggressorActionMode>('red_captura');
   const [wave, setWave] = useState<number>(1);
   const [resetToken, setResetToken] = useState<number>(0);
   const [muted, setMuted] = useState<boolean>(false);
@@ -88,6 +88,7 @@ export default function App() {
     maxFollowCapacity: 3,
     dashCooldownRatio: 0,
     whistleCooldownRatio: 0,
+    nonLethalCooldownRatio: 0,
     shieldActive: false,
     wideShieldTimer: 0,
     speedBoostTimer: 0,
@@ -96,7 +97,6 @@ export default function App() {
     captureReadyPoachers: 0,
     activeTraps: 0,
     detainedCount: 0,
-    eliminatedCount: 0,
     escortedAggressors: 0,
     penWaitingCount: 0,
     policeEta: null,
@@ -111,7 +111,6 @@ export default function App() {
     perfectBlocks: 0,
     disarmed: 0,
     detained: 0,
-    eliminated: 0,
     policeHandedOver: 0,
     trapsDisarmed: 0,
     rescued: 0,
@@ -171,7 +170,6 @@ export default function App() {
       perfectBlocks: 0,
       disarmed: 0,
       detained: 0,
-      eliminated: 0,
       policeHandedOver: 0,
       trapsDisarmed: 0,
       rescued: 0,
@@ -202,7 +200,6 @@ export default function App() {
       totals.perfectBlocks += stats.perfectBlocks;
       totals.disarmed += stats.poachersDisarmed;
       totals.detained += stats.detainedCount;
-      totals.eliminated += stats.eliminatedCount;
       totals.policeHandedOver += stats.policeHandedOver;
       totals.trapsDisarmed += stats.trapsDisarmed;
       totals.rescued += stats.rescued;
@@ -226,7 +223,6 @@ export default function App() {
         totalPerfectBlocks: totals.perfectBlocks,
         totalDisarmed: totals.disarmed,
         totalDetained: totals.detained,
-        totalEliminated: totals.eliminated,
         totalPoliceHandedOver: totals.policeHandedOver,
         totalTrapsDisarmed: totals.trapsDisarmed,
         waveReached: stats.wave,
@@ -250,7 +246,6 @@ export default function App() {
       runTotalsRef.current.perfectBlocks += stats.perfectBlocks;
       runTotalsRef.current.disarmed += stats.poachersDisarmed;
       runTotalsRef.current.detained += stats.detainedCount;
-      runTotalsRef.current.eliminated += stats.eliminatedCount;
       runTotalsRef.current.policeHandedOver += stats.policeHandedOver;
       runTotalsRef.current.trapsDisarmed += stats.trapsDisarmed;
       runTotalsRef.current.rescued += stats.rescued;
@@ -318,7 +313,9 @@ export default function App() {
         muted={muted}
         followCursorMode={followCursorMode}
         selectedBiome={selectedBiome}
+        aggressorMode={aggressorMode}
         onSelectBiome={handleSelectBiome}
+        onSelectAggressorMode={setAggressorMode}
         onToggleMute={handleToggleMute}
         onTogglePause={handleTogglePause}
         onToggleFollowCursor={handleToggleFollowCursor}
@@ -330,6 +327,7 @@ export default function App() {
           gameState={gameState}
           difficulty={difficulty}
           aggressorMode={aggressorMode}
+          onSelectAggressorMode={setAggressorMode}
           selectedBiome={selectedBiome}
           onSelectBiome={handleSelectBiome}
           wave={wave}
@@ -355,15 +353,21 @@ export default function App() {
         <span className="hidden md:inline" aria-hidden="true">·</span>
         <span className="hidden md:inline">Mover: Clic/Arrastrar o WASD</span>
         <span className="hidden md:inline" aria-hidden="true">·</span>
-        <span className="hidden md:inline">Escudo: Hacia el cursor</span>
+        <span className="hidden md:inline">Escudo: Cursor</span>
         <span className="hidden md:inline" aria-hidden="true">·</span>
         <span className="hidden md:inline">Impulso: Espacio</span>
         <span className="hidden md:inline" aria-hidden="true">·</span>
         <span className="hidden md:inline">Silbato: Q / E</span>
         <span className="hidden md:inline" aria-hidden="true">·</span>
-        <span className="hidden md:inline">Detener: R</span>
+        <span className="hidden md:inline">
+          {aggressorMode === 'red_captura'
+            ? 'Red capturadora (no letal): R'
+            : aggressorMode === 'gas_pimienta'
+              ? 'Gas pimienta (no letal): R'
+              : 'Bala de goma (no letal): R'}
+        </span>
         <span className="hidden md:inline" aria-hidden="true">·</span>
-        <span className="hidden md:inline text-amber-300 font-medium">Cambiar fondo/escenario (1 clic): B o menú Fondo</span>
+        <span className="hidden md:inline text-amber-300 font-medium">Fondo (1 clic): B</span>
       </footer>
 
       <GameModals

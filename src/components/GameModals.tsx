@@ -6,6 +6,7 @@ import {
   MousePointer2,
   Play,
   RotateCcw,
+  Scale,
   ShieldCheck,
   Trophy,
   Palette,
@@ -87,30 +88,50 @@ export const GameModals: React.FC<GameModalsProps> = ({
 
           <div className="flex flex-col gap-2 border-y border-emerald-800/60 py-3.5">
             <span className="text-xs font-semibold text-emerald-200/80">
-              Opción ante el agresor
+              Método no letal para inmovilizar cazadores (elige uno solo)
             </span>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => onSelectAggressorMode('aprehender')}
-                className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                  aggressorMode === 'aprehender'
-                    ? 'bg-emerald-900/80 border-emerald-400 text-[#f5f1e6]'
+                onClick={() => onSelectAggressorMode('red_captura')}
+                className={`px-2.5 py-2 rounded-xl border text-left transition-colors ${
+                  aggressorMode === 'red_captura'
+                    ? 'bg-emerald-500/20 border-emerald-400 text-[#f5f1e6]'
                     : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
                 }`}
               >
-                Aprehender y detener
+                <span className="block text-xs font-semibold">Red capturadora</span>
+                <span className="block text-[10px] text-emerald-200/75 mt-0.5">
+                  Envuelve al cazador
+                </span>
               </button>
               <button
                 type="button"
-                onClick={() => onSelectAggressorMode('eliminar')}
-                className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                  aggressorMode === 'eliminar'
-                    ? 'bg-rose-950/80 border-rose-400 text-[#f5f1e6]'
+                onClick={() => onSelectAggressorMode('gas_pimienta')}
+                className={`px-2.5 py-2 rounded-xl border text-left transition-colors ${
+                  aggressorMode === 'gas_pimienta'
+                    ? 'bg-amber-500/20 border-amber-400 text-[#f5f1e6]'
                     : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
                 }`}
               >
-                Eliminar al instante
+                <span className="block text-xs font-semibold">Gas pimienta</span>
+                <span className="block text-[10px] text-emerald-200/75 mt-0.5">
+                  Rocío disuasorio
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectAggressorMode('bala_goma')}
+                className={`px-2.5 py-2 rounded-xl border text-left transition-colors ${
+                  aggressorMode === 'bala_goma'
+                    ? 'bg-sky-500/20 border-sky-400 text-[#f5f1e6]'
+                    : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
+                }`}
+              >
+                <span className="block text-xs font-semibold">Bala de goma</span>
+                <span className="block text-[10px] text-emerald-200/75 mt-0.5">
+                  Disparo no letal
+                </span>
               </button>
             </div>
 
@@ -239,21 +260,21 @@ export const GameModals: React.FC<GameModalsProps> = ({
               </p>
             </div>
             <div>
-              <p className="text-xs text-emerald-200/70">Detenidos</p>
+              <p className="text-xs text-emerald-200/70">Cazadores desactivados</p>
+              <p className="font-mono-tabular text-xl font-semibold text-amber-300 mt-0.5">
+                {waveStats.poachersDisarmed}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-emerald-200/70">Llevados al puesto</p>
               <p className="font-mono-tabular text-xl font-semibold text-emerald-300 mt-0.5">
                 {waveStats.detainedCount}
               </p>
             </div>
             <div>
-              <p className="text-xs text-emerald-200/70">Entregados a policía</p>
+              <p className="text-xs text-emerald-200/70">Retirados por policía</p>
               <p className="font-mono-tabular text-xl font-semibold text-sky-300 mt-0.5">
                 {waveStats.policeHandedOver}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-emerald-200/70">Eliminados</p>
-              <p className="font-mono-tabular text-xl font-semibold text-rose-300 mt-0.5">
-                {waveStats.eliminatedCount}
               </p>
             </div>
           </div>
@@ -279,7 +300,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
       )}
 
       {(gameState === 'GAME_OVER' || gameState === 'VICTORY') && runSummary && (
-        <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-[#142a21] border border-emerald-700/70 rounded-2xl p-5 sm:p-6 md:p-8 shadow-2xl flex flex-col gap-5 sm:gap-6">
+        <div className="w-full max-w-xl max-h-[90dvh] overflow-y-auto bg-[#142a21] border border-emerald-700/70 rounded-2xl p-5 sm:p-6 md:p-7 shadow-2xl flex flex-col gap-4 sm:gap-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-xs text-amber-300 font-medium mb-1">
@@ -351,28 +372,57 @@ export const GameModals: React.FC<GameModalsProps> = ({
               </span>
             </div>
             <div>
-              <span className="text-emerald-200/70 block">Detenidos</span>
+              <span className="text-emerald-200/70 block">Desactivados</span>
+              <span className="font-mono-tabular text-base font-semibold text-amber-300">
+                {runSummary.totalDisarmed}
+              </span>
+            </div>
+            <div>
+              <span className="text-emerald-200/70 block">Al puesto</span>
               <span className="font-mono-tabular text-base font-semibold text-emerald-300">
                 {runSummary.totalDetained}
               </span>
             </div>
             <div>
-              <span className="text-emerald-200/70 block">A policía</span>
+              <span className="text-emerald-200/70 block">Retiró policía</span>
               <span className="font-mono-tabular text-base font-semibold text-sky-300">
                 {runSummary.totalPoliceHandedOver}
               </span>
             </div>
             <div>
-              <span className="text-emerald-200/70 block">Eliminados</span>
-              <span className="font-mono-tabular text-base font-semibold text-rose-300">
-                {runSummary.totalEliminated}
-              </span>
-            </div>
-            <div>
               <span className="text-emerald-200/70 block">Trampas</span>
-              <span className="font-mono-tabular text-base font-semibold text-amber-300">
+              <span className="font-mono-tabular text-base font-semibold text-amber-200">
                 {runSummary.totalTrapsDisarmed}
               </span>
+            </div>
+          </div>
+
+          {/* Pena aplicable y tarea comunitaria por transgresión contra la vida animal */}
+          <div className="rounded-xl bg-[#0e201b] border border-sky-700/60 p-3.5 sm:p-4 flex flex-col gap-2.5">
+            <div className="flex items-center gap-2 text-sky-300">
+              <Scale className="w-4 h-4 shrink-0" />
+              <h3 className="text-xs sm:text-sm font-bold text-[#f5f1e6]">
+                Sanción judicial y tarea comunitaria por daño a la vida animal
+              </h3>
+            </div>
+            <p className="text-[11px] sm:text-xs text-emerald-100/80 leading-relaxed">
+              {runSummary.totalPoliceHandedOver > 0 || runSummary.totalDetained > 0 || runSummary.totalDisarmed > 0
+                ? `Los ${Math.max(runSummary.totalPoliceHandedOver, runSummary.totalDetained, runSummary.totalDisarmed)} cazador(es) neutralizados o detenidos durante la partida quedan a disposición de la Justicia por su severa transgresión contra la fauna silvestre:`
+                : 'Toda captura, acoso o colocación de trampas contra la fauna silvestre constituye una severa transgresión ambiental sancionada por ley:'}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] sm:text-xs">
+              <div className="rounded-lg bg-[#132923] border border-sky-800/50 p-2.5">
+                <p className="font-semibold text-sky-300 mb-1">Pena aplicable</p>
+                <p className="text-emerald-100/80 leading-relaxed">
+                  De <strong>1 a 4 años de prisión efectiva</strong> (agravada por uso de trampas o caza de especies protegidas), multa económica severa y decomiso definitivo de armas.
+                </p>
+              </div>
+              <div className="rounded-lg bg-[#132923] border border-emerald-800/50 p-2.5">
+                <p className="font-semibold text-emerald-300 mb-1">Tarea comunitaria obligatoria</p>
+                <p className="text-emerald-100/80 leading-relaxed">
+                  Entre <strong>120 y 300 horas</strong> de trabajo reparador no remunerado: asistencia en refugios de fauna, reforestación de bosques, limpieza de hábitats y educación ambiental.
+                </p>
+              </div>
             </div>
           </div>
 

@@ -515,9 +515,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <Megaphone className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
                 <span>
                   <strong className="text-amber-200">
-                    {instructionLang === 'en' ? 'Act in time (R):' : instructionLang === 'pt' ? 'Aja a tempo (R):' : instructionLang === 'fr' ? 'Agissez à temps (R):' : 'Actúa a tiempo (R):'}
+                    {instructionLang === 'en' ? 'Non-Lethal Control (R):' : instructionLang === 'pt' ? 'Ação Não Letal (R):' : instructionLang === 'fr' ? 'Action Non Létale (R):' : 'Inmovilizar sin violencia (R):'}
                   </strong>
-                  {instructionLang === 'en' ? ' detain aggressors and take them to the Police Post for extra rewards.' : instructionLang === 'pt' ? ' detenha os agressores e leve-os ao Posto Policial para recompensas.' : instructionLang === 'fr' ? ' appréhendez les agresseurs et amenez-les au Poste de Police.' : ' detén a los agresores y llévalos al Retén Policial para sumar recompensas.'}
+                  {instructionLang === 'en'
+                    ? ' pick Capture Net, Pepper Spray, or Rubber Bullet (one only) to wrap/disable poachers so police can pick them up or you can drag them to the Police Post.'
+                    : instructionLang === 'pt'
+                      ? ' escolha Rede, Gás de Pimenta ou Bala de Borracha (apenas um) para envolver ou desativar caçadores e entregá-los à polícia.'
+                      : instructionLang === 'fr'
+                        ? ' choisissez Filet, Gaz poivre ou Balle caoutchouc (un seul) pour immobiliser sans violence avant le passage de la police.'
+                        : ' elige Red capturadora, Gas pimienta o Bala de goma (uno solo) para envolver o desactivar cazadores y que la policía se los lleve o arrastrarlos al Puesto.'}
                 </span>
               </li>
             </ul>
@@ -608,7 +614,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <kbd className="px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-700/70 text-[11px] font-mono text-amber-200">
                     R
                   </kbd>{' '}
-                  para detener agresores.
+                  para inmovilizar cazadores sin violencia con red capturadora, gas pimienta o bala de goma.
                 </p>
               </div>
             </div>
@@ -773,41 +779,58 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
             </div>
 
-            {/* Opción ante el agresor */}
+            {/* Método no letal ante el cazador */}
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-semibold text-emerald-200/80">
-                Opción ante el agresor que caza por deporte
+                Método no letal (elige uno solo, tecla R)
               </span>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
-                  onClick={() => onSelectAggressorMode('aprehender')}
-                  className={`px-3 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
-                    aggressorMode === 'aprehender'
-                      ? 'bg-emerald-900/75 border-emerald-400 text-[#f5f1e6]'
+                  onClick={() => onSelectAggressorMode('red_captura')}
+                  className={`px-2.5 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                    aggressorMode === 'red_captura'
+                      ? 'bg-emerald-500/20 border-emerald-400 text-[#f5f1e6]'
                       : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
                   }`}
                 >
-                  <span className="block text-xs font-semibold">Aprehender y detener</span>
+                  <span className="block text-xs font-semibold">Red capturadora</span>
                   <span className="block text-[10px] text-emerald-200/75 mt-0.5">
-                    Entregar en el Retén Policial
+                    Envuelve en red
                   </span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSelectAggressorMode('eliminar')}
-                  className={`px-3 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
-                    aggressorMode === 'eliminar'
-                      ? 'bg-rose-950/75 border-rose-400 text-[#f5f1e6]'
+                  onClick={() => onSelectAggressorMode('gas_pimienta')}
+                  className={`px-2.5 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                    aggressorMode === 'gas_pimienta'
+                      ? 'bg-amber-500/20 border-amber-400 text-[#f5f1e6]'
                       : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
                   }`}
                 >
-                  <span className="block text-xs font-semibold">Eliminar al instante</span>
+                  <span className="block text-xs font-semibold">Gas pimienta</span>
                   <span className="block text-[10px] text-emerald-200/75 mt-0.5">
-                    Neutralizar en el acto
+                    Rocío cercano
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectAggressorMode('bala_goma')}
+                  className={`px-2.5 py-2 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                    aggressorMode === 'bala_goma'
+                      ? 'bg-sky-500/20 border-sky-400 text-[#f5f1e6]'
+                      : 'bg-[#0f221b] border-emerald-800/60 text-emerald-100/75 hover:border-emerald-700'
+                  }`}
+                >
+                  <span className="block text-xs font-semibold">Bala de goma</span>
+                  <span className="block text-[10px] text-emerald-200/75 mt-0.5">
+                    A distancia
                   </span>
                 </button>
               </div>
+              <p className="text-[11px] text-emerald-200/70 leading-snug">
+                Al envolverlo o desactivarlo, pasa la policía a llevárselo detenido o puedes arrastrarlo al Puesto Policial.
+              </p>
             </div>
 
             <button

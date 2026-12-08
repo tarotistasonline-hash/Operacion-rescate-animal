@@ -27,7 +27,7 @@ export type AnimalSpecies =
 
 export type PoacherArchetype = 'sniper' | 'spread' | 'stalker';
 
-export type AggressorActionMode = 'aprehender' | 'eliminar';
+export type AggressorActionMode = 'red_captura' | 'gas_pimienta' | 'bala_goma';
 
 export interface DifficultyConfig {
   id: DifficultyId;
@@ -72,7 +72,6 @@ export interface WaveStats {
   perfectBlocks: number;
   poachersDisarmed: number;
   detainedCount: number;
-  eliminatedCount: number;
   policeHandedOver: number;
   trapsDisarmed: number;
   lostAnimals: number;
@@ -87,7 +86,6 @@ export interface RunSummary {
   totalPerfectBlocks: number;
   totalDisarmed: number;
   totalDetained: number;
-  totalEliminated: number;
   totalPoliceHandedOver: number;
   totalTrapsDisarmed: number;
   waveReached: number;
@@ -109,6 +107,7 @@ export interface HudSnapshot {
   maxFollowCapacity: number;
   dashCooldownRatio: number; // 0 = ready, 1 = just used
   whistleCooldownRatio: number; // 0 = ready, 1 = just used
+  nonLethalCooldownRatio: number; // 0 = ready, 1 = just used
   shieldActive: boolean;
   wideShieldTimer: number;
   speedBoostTimer: number;
@@ -117,7 +116,6 @@ export interface HudSnapshot {
   captureReadyPoachers: number;
   activeTraps: number;
   detainedCount: number;
-  eliminatedCount: number;
   escortedAggressors: number;
   penWaitingCount: number;
   policeEta: number | null;

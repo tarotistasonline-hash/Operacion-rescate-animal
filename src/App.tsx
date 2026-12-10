@@ -3,6 +3,7 @@ import { soundEngine } from './audio/soundEngine';
 import { GameCanvas } from './components/GameCanvas';
 import { GameHud } from './components/GameHud';
 import { GameModals } from './components/GameModals';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { TitleScreen } from './components/TitleScreen';
 import {
   detectCreatorAccess,
@@ -318,20 +319,23 @@ export default function App() {
 
   if (gameState === 'TITLE_MENU') {
     return (
-      <TitleScreen
-        difficulty={difficulty}
-        onSelectDifficulty={setDifficulty}
-        aggressorMode={aggressorMode}
-        onSelectAggressorMode={setAggressorMode}
-        selectedBiome={selectedBiome}
-        onSelectBiome={handleSelectBiome}
-        onStartGame={handleStartGame}
-        highScore={highScore}
-        totalSavedAllTime={totalSavedAllTime}
-        onClearHistory={handleClearHistory}
-        muted={muted}
-        onToggleMute={handleToggleMute}
-      />
+      <>
+        <TitleScreen
+          difficulty={difficulty}
+          onSelectDifficulty={setDifficulty}
+          aggressorMode={aggressorMode}
+          onSelectAggressorMode={setAggressorMode}
+          selectedBiome={selectedBiome}
+          onSelectBiome={handleSelectBiome}
+          onStartGame={handleStartGame}
+          highScore={highScore}
+          totalSavedAllTime={totalSavedAllTime}
+          onClearHistory={handleClearHistory}
+          muted={muted}
+          onToggleMute={handleToggleMute}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
@@ -418,6 +422,7 @@ export default function App() {
         onPlayAgain={handleStartGame}
         onBackToTitle={handleBackToTitle}
       />
+      <OfflineIndicator />
     </div>
   );
 }

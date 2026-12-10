@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#143a2b" />
+      <stop offset="100%" stop-color="#091611" />
+    </linearGradient>
+    <linearGradient id="shield" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="55%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+    <linearGradient id="innerShield" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#14533c" />
+      <stop offset="100%" stop-color="#0c2c20" />
+    </linearGradient>
+    <linearGradient id="leaf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6ee7b7" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="512" height="512" rx="108" fill="url(#bg)" />
+  <rect x="14" y="14" width="484" height="484" rx="96" fill="none" stroke="#34d399" stroke-opacity="0.28" stroke-width="6" />
+
+  <!-- Subtle forest stars/fireflies -->
+  <circle cx="104" cy="112" r="7" fill="#fde68a" opacity="0.85" />
+  <circle cx="408" cy="106" r="6" fill="#6ee7b7" opacity="0.8" />
+  <circle cx="418" cy="378" r="5" fill="#fde68a" opacity="0.7" />
+  <circle cx="96" cy="368" r="6" fill="#6ee7b7" opacity="0.7" />
+
+  <!-- Protective Ranger Shield -->
+  <path
+    d="M256 64 L406 118 V246 C406 346 338 418 256 448 C174 418 106 346 106 246 V118 Z"
+    fill="url(#shield)"
+  />
+  <path
+    d="M256 86 L384 132 V244 C384 331 326 394 256 422 C186 394 128 331 128 244 V132 Z"
+    fill="url(#innerShield)"
+  />
+
+  <!-- Stylized Cute Fox / Wildlife Silhouette inside Shield -->
+  <!-- Ears -->
+  <polygon points="186,210 176,148 228,184" fill="#fb923c" />
+  <polygon points="326,210 336,148 284,184" fill="#fb923c" />
+  <polygon points="190,198 184,162 216,184" fill="#fde68a" />
+  <polygon points="322,198 328,162 296,184" fill="#fde68a" />
+
+  <!-- Head -->
+  <ellipse cx="256" cy="232" rx="76" ry="62" fill="#f97316" />
+  <!-- Cheeks -->
+  <path d="M180 232 C180 272 222 294 256 294 C290 294 332 272 332 232 C308 246 286 244 256 270 C226 244 204 246 180 232 Z" fill="#fef3c7" />
+  <!-- Eyes -->
+  <circle cx="226" cy="224" r="9" fill="#0f172a" />
+  <circle cx="286" cy="224" r="9" fill="#0f172a" />
+  <circle cx="229" cy="221" r="3" fill="#ffffff" />
+  <circle cx="289" cy="221" r="3" fill="#ffffff" />
+  <!-- Nose -->
+  <ellipse cx="256" cy="256" rx="11" ry="8" fill="#0f172a" />
+
+  <!-- Protective Heart & Leaves Accent -->
+  <path
+    d="M256 364 C256 364 214 338 214 314 C214 301 224 292 236 292 C245 292 252 297 256 304 C260 297 267 292 276 292 C288 292 298 301 298 314 C298 338 256 364 256 364 Z"
+    fill="url(#leaf)"
+  />
+</svg>

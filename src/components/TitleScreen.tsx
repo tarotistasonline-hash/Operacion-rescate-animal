@@ -20,6 +20,7 @@ import { getCachedSpriteDataUrl, loadAllSprites, SpriteKey } from '../game/sprit
 import { AggressorActionMode, DifficultyId, SelectedBiomeSetting } from '../game/types';
 import { DonationModal } from './DonationModal';
 import { ClearHistoryModal } from './ClearHistoryModal';
+import { PWAInstallButton } from './PWAInstallButton';
 import rescueHouseImg from '../assets/images/biome_bosque_nublado_1796586191624.jpg';
 import bosqueMapImg from '../assets/images/arena_sanctuary_map_1796601099187.jpg';
 import sabanaBiomeImg from '../assets/images/biome_sabana_dorada_1796586191896.jpg';
@@ -281,6 +282,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 {muted ? 'Música silenciada' : 'Música y sonido'}
               </span>
             </button>
+            <PWAInstallButton variant="header" />
             <button
               type="button"
               onClick={onStartGame}

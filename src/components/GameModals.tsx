@@ -23,6 +23,7 @@ import {
 } from '../game/types';
 import { DonationModal } from './DonationModal';
 import { ClearHistoryModal } from './ClearHistoryModal';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface GameModalsProps {
   gameState: GameState;
@@ -215,6 +216,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
               <Home className="w-4 h-4" />
               <span>Volver al inicio (Elegir escenario)</span>
             </button>
+            <PWAInstallButton variant="menu" />
             <button
               type="button"
               onClick={() => setClearHistoryOpen(true)}

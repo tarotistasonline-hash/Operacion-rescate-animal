@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { BIOME_OPTIONS, BIOMES } from '../game/constants';
 import { AggressorActionMode, GameState, HudSnapshot, SelectedBiomeSetting } from '../game/types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -389,6 +390,8 @@ export const GameHud: React.FC<GameHudProps> = ({
           <MousePointer2 className="w-3.5 h-3.5" />
           <span>{followCursorMode ? 'Siguiendo cursor' : 'Seguir cursor'}</span>
         </button>
+
+        <PWAInstallButton variant="hud" />
 
         <button
           type="button"

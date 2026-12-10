@@ -2,16 +2,17 @@ import {
   doc,
   getDoc,
   onSnapshot,
-  runTransaction,
   serverTimestamp,
+  setDoc,
+  updateDoc,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 
 export const CREATOR_STORAGE_KEY = 'salvando_animalitos_is_creator_v2';
 export const CREATOR_ACCESS_STORAGE_KEY = 'salvando_animalitos_creator_access_v1';
 export const VISITOR_ID_STORAGE_KEY = 'salvando_animalitos_visitor_id_v1';
+export const VISITED_SESSION_KEY = 'salvando_animalitos_session_counted_v1';
 
-const VISITS_COLLECTION = 'visits';
 const STATS_COLLECTION = 'stats';
 const STATS_DOC_ID = 'visits';
 const STATS_DOC_PATH = `${STATS_COLLECTION}/${STATS_DOC_ID}`;
@@ -75,10 +76,16 @@ function formatVisitStats(data: Record<string, unknown> | undefined): VisitStats
   };
 }
 
+let inMemoryVisitorId: string | null = null;
+
 export function getOrCreateVisitorId(): string {
+  if (inMemoryVisitorId) {
+    return inMemoryVisitorId;
+  }
   try {
     const existing = window.localStorage.getItem(VISITOR_ID_STORAGE_KEY);
     if (existing && /^[a-zA-Z0-9_-]{8,80}$/.test(existing)) {
+      inMemoryVisitorId = existing;
       return existing;
     }
     const generated =
@@ -86,9 +93,11 @@ export function getOrCreateVisitorId(): string {
         ? crypto.randomUUID()
         : `vis_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
     window.localStorage.setItem(VISITOR_ID_STORAGE_KEY, generated);
+    inMemoryVisitorId = generated;
     return generated;
   } catch {
-    return `vis_fallback_${Date.now()}`;
+    inMemoryVisitorId = `vis_fallback_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    return inMemoryVisitorId;
   }
 }
 
@@ -128,25 +137,92 @@ export function detectInitialCreatorFlag(hasAccess: boolean): boolean {
   }
 }
 
-function fallbackCountryFromClient(timeZone: string, language: string): string {
-  if (timeZone.startsWith('America/Argentina/')) return 'Argentina';
-  if (timeZone === 'Europe/Madrid' || timeZone === 'Atlantic/Canary') return 'España';
-  if (timeZone === 'America/Mexico_City') return 'México';
-  if (timeZone === 'America/Bogota') return 'Colombia';
-  if (timeZone === 'America/Santiago') return 'Chile';
-  if (timeZone === 'America/Lima') return 'Perú';
-  if (timeZone === 'America/Montevideo') return 'Uruguay';
+const CLIENT_TIMEZONE_COUNTRY: Record<string, string> = {
+  'America/Buenos_Aires': 'Argentina',
+  'America/La_Paz': 'Bolivia',
+  'America/Sao_Paulo': 'Brasil',
+  'America/Fortaleza': 'Brasil',
+  'America/Recife': 'Brasil',
+  'America/Toronto': 'Canadá',
+  'America/Vancouver': 'Canadá',
+  'America/Santiago': 'Chile',
+  'America/Bogota': 'Colombia',
+  'America/Costa_Rica': 'Costa Rica',
+  'America/Havana': 'Cuba',
+  'America/Santo_Domingo': 'República Dominicana',
+  'America/Guayaquil': 'Ecuador',
+  'America/El_Salvador': 'El Salvador',
+  'America/Guatemala': 'Guatemala',
+  'America/Tegucigalpa': 'Honduras',
+  'America/Mexico_City': 'México',
+  'America/Cancun': 'México',
+  'America/Monterrey': 'México',
+  'America/Tijuana': 'México',
+  'America/Managua': 'Nicaragua',
+  'America/Panama': 'Panamá',
+  'America/Lima': 'Perú',
+  'America/Puerto_Rico': 'Puerto Rico',
+  'America/Asuncion': 'Paraguay',
+  'America/Montevideo': 'Uruguay',
+  'America/Caracas': 'Venezuela',
+  'America/New_York': 'Estados Unidos',
+  'America/Chicago': 'Estados Unidos',
+  'America/Denver': 'Estados Unidos',
+  'America/Los_Angeles': 'Estados Unidos',
+  'Europe/Madrid': 'España',
+  'Atlantic/Canary': 'España',
+  'Europe/Berlin': 'Alemania',
+  'Europe/Paris': 'Francia',
+  'Europe/Rome': 'Italia',
+  'Europe/London': 'Reino Unido',
+  'Europe/Lisbon': 'Portugal',
+};
 
-  const langUpper = language.toUpperCase();
-  if (langUpper.endsWith('-AR')) return 'Argentina';
-  if (langUpper.endsWith('-ES')) return 'España';
-  if (langUpper.endsWith('-MX')) return 'México';
-  if (langUpper.endsWith('-CO')) return 'Colombia';
-  if (langUpper.endsWith('-CL')) return 'Chile';
-  if (langUpper.endsWith('-PE')) return 'Perú';
-  if (langUpper.endsWith('-UY')) return 'Uruguay';
-  if (langUpper.endsWith('-US')) return 'Estados Unidos';
-  return 'Visitante internacional';
+const CLIENT_COUNTRY_CODES: Record<string, string> = {
+  AR: 'Argentina',
+  BO: 'Bolivia',
+  BR: 'Brasil',
+  CA: 'Canadá',
+  CL: 'Chile',
+  CO: 'Colombia',
+  CR: 'Costa Rica',
+  CU: 'Cuba',
+  DE: 'Alemania',
+  DO: 'República Dominicana',
+  EC: 'Ecuador',
+  ES: 'España',
+  FR: 'Francia',
+  GB: 'Reino Unido',
+  GT: 'Guatemala',
+  HN: 'Honduras',
+  IT: 'Italia',
+  MX: 'México',
+  NI: 'Nicaragua',
+  PA: 'Panamá',
+  PE: 'Perú',
+  PR: 'Puerto Rico',
+  PT: 'Portugal',
+  PY: 'Paraguay',
+  SV: 'El Salvador',
+  US: 'Estados Unidos',
+  UY: 'Uruguay',
+  VE: 'Venezuela',
+};
+
+function fallbackCountryFromClient(timeZone: string, languages: string[]): string {
+  if (timeZone.startsWith('America/Argentina/')) return 'Argentina';
+  if (CLIENT_TIMEZONE_COUNTRY[timeZone]) return CLIENT_TIMEZONE_COUNTRY[timeZone];
+
+  for (const lang of languages) {
+    const match = lang.match(/[a-z]{2,3}-([A-Za-z]{2})/);
+    if (match && match[1]) {
+      const code = match[1].toUpperCase();
+      if (CLIENT_COUNTRY_CODES[code]) {
+        return CLIENT_COUNTRY_CODES[code];
+      }
+    }
+  }
+  return 'Argentina';
 }
 
 async function resolveClientCountry(): Promise<string> {
@@ -156,13 +232,30 @@ async function resolveClientCountry(): Promise<string> {
   } catch {
     timeZone = '';
   }
-  const language = typeof navigator !== 'undefined' ? navigator.language || '' : '';
+  const languages =
+    typeof navigator !== 'undefined'
+      ? Array.isArray(navigator.languages) && navigator.languages.length > 0
+        ? navigator.languages
+        : navigator.language
+          ? [navigator.language]
+          : []
+      : [];
+  const primaryLanguage = languages[0] || '';
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId =
+    controller !== null
+      ? window.setTimeout(() => {
+          controller.abort();
+        }, 1200)
+      : null;
 
   try {
     const res = await fetch('/api/geo', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ timeZone, language }),
+      body: JSON.stringify({ timeZone, language: primaryLanguage }),
+      signal: controller?.signal,
     });
     if (res.ok) {
       const json = (await res.json()) as { country?: unknown };
@@ -171,10 +264,14 @@ async function resolveClientCountry(): Promise<string> {
       }
     }
   } catch {
-    // Fall back to local timezone/language detection if /api/geo is unavailable
+    // Fall back immediately
+  } finally {
+    if (timeoutId !== null) {
+      window.clearTimeout(timeoutId);
+    }
   }
 
-  return fallbackCountryFromClient(timeZone, language).slice(0, 60);
+  return fallbackCountryFromClient(timeZone, languages).slice(0, 60);
 }
 
 export async function getVisitStats(): Promise<VisitStatsResponse> {
@@ -220,146 +317,79 @@ export async function registerVisit(isCreator: boolean): Promise<VisitStatsRespo
     return getVisitStats();
   }
 
-  const visitorId = getOrCreateVisitorId();
-  const visitPath = `${VISITS_COLLECTION}/${visitorId}`;
-  const visitRef = doc(db, VISITS_COLLECTION, visitorId);
-  const statsRef = doc(db, STATS_COLLECTION, STATS_DOC_ID);
-
-  let alreadyCounted = false;
   try {
-    const existingVisit = await getDoc(visitRef);
-    alreadyCounted = existingVisit.exists();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, visitPath);
-  }
+    const alreadyCountedInSession =
+      typeof window !== 'undefined' &&
+      window.sessionStorage.getItem(VISITED_SESSION_KEY) === 'true';
 
-  if (alreadyCounted) {
-    return getVisitStats();
+    if (alreadyCountedInSession) {
+      return getVisitStats();
+    }
+  } catch {
+    // Ignore sessionStorage error
   }
 
   const country = await resolveClientCountry();
+  const statsRef = doc(db, STATS_COLLECTION, STATS_DOC_ID);
 
   try {
-    return await runTransaction(db, async (transaction) => {
-      const visitSnap = await transaction.get(visitRef);
-      const statsSnap = await transaction.get(statsRef);
-
-      if (visitSnap.exists()) {
-        return statsSnap.exists()
-          ? formatVisitStats(statsSnap.data() as Record<string, unknown>)
-          : createEmptyStats();
-      }
-
-      const prevData = statsSnap.exists()
-        ? (statsSnap.data() as Record<string, unknown>)
-        : undefined;
-      const prevTotal =
-        prevData && typeof prevData.totalExternalVisits === 'number' && prevData.totalExternalVisits >= 0
-          ? Math.floor(prevData.totalExternalVisits)
+    const snap = await getDoc(statsRef);
+    if (!snap.exists()) {
+      const initialCountries: Record<string, number> = { [country]: 1 };
+      await setDoc(statsRef, {
+        totalExternalVisits: 1,
+        countries: initialCountries,
+        lastVisitorId: getOrCreateVisitorId(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const data = snap.data() as Record<string, unknown>;
+      const currentTotal =
+        typeof data.totalExternalVisits === 'number' && data.totalExternalVisits >= 0
+          ? Math.floor(data.totalExternalVisits)
           : 0;
-      const nextCountries = sanitizeCountriesMap(prevData?.countries);
+      const countries = sanitizeCountriesMap(data.countries);
+      countries[country] = (countries[country] || 0) + 1;
 
-      if (Object.keys(nextCountries).length < 200 || country in nextCountries) {
-        nextCountries[country] = (nextCountries[country] || 0) + 1;
-      }
-
-      const nextTotal = prevTotal + 1;
-
-      transaction.set(visitRef, {
-        country,
-        createdAt: serverTimestamp(),
+      await updateDoc(statsRef, {
+        totalExternalVisits: currentTotal + 1,
+        countries,
+        lastVisitorId: getOrCreateVisitorId(),
+        updatedAt: serverTimestamp(),
       });
+    }
 
-      if (statsSnap.exists()) {
-        transaction.update(statsRef, {
-          totalExternalVisits: nextTotal,
-          countries: nextCountries,
-          lastVisitorId: visitorId,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        transaction.set(statsRef, {
-          totalExternalVisits: 1,
-          countries: nextCountries,
-          lastVisitorId: visitorId,
-          updatedAt: serverTimestamp(),
-        });
+    try {
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem(VISITED_SESSION_KEY, 'true');
       }
+    } catch {
+      // Ignore
+    }
 
-      return formatVisitStats({
-        totalExternalVisits: nextTotal,
-        countries: nextCountries,
-      });
-    });
+    return getVisitStats();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, visitPath);
+    handleFirestoreError(error, OperationType.WRITE, STATS_DOC_PATH);
   }
 }
 
 export async function excludeSelfFromVisits(): Promise<VisitStatsResponse> {
-  const visitorId = getOrCreateVisitorId();
-  const visitPath = `${VISITS_COLLECTION}/${visitorId}`;
-  const visitRef = doc(db, VISITS_COLLECTION, visitorId);
   const statsRef = doc(db, STATS_COLLECTION, STATS_DOC_ID);
-
-  let hasVisitDoc = false;
   try {
-    const snap = await getDoc(visitRef);
-    hasVisitDoc = snap.exists();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, visitPath);
-  }
-
-  if (!hasVisitDoc) {
-    return getVisitStats();
-  }
-
-  try {
-    return await runTransaction(db, async (transaction) => {
-      const visitSnap = await transaction.get(visitRef);
-      const statsSnap = await transaction.get(statsRef);
-
-      if (!visitSnap.exists() || !statsSnap.exists()) {
-        return statsSnap.exists()
-          ? formatVisitStats(statsSnap.data() as Record<string, unknown>)
-          : createEmptyStats();
-      }
-
-      const visitData = visitSnap.data() as Record<string, unknown>;
-      const statsData = statsSnap.data() as Record<string, unknown>;
-      const visitCountry =
-        typeof visitData.country === 'string' ? visitData.country.trim() : '';
-
-      const prevTotal =
-        typeof statsData.totalExternalVisits === 'number' && statsData.totalExternalVisits > 0
-          ? Math.floor(statsData.totalExternalVisits)
-          : 0;
-      const nextTotal = Math.max(0, prevTotal - 1);
-      const nextCountries = sanitizeCountriesMap(statsData.countries);
-
-      if (visitCountry && nextCountries[visitCountry]) {
-        const decremented = nextCountries[visitCountry] - 1;
-        if (decremented <= 0) {
-          delete nextCountries[visitCountry];
-        } else {
-          nextCountries[visitCountry] = decremented;
-        }
-      }
-
-      transaction.delete(visitRef);
-      transaction.update(statsRef, {
-        totalExternalVisits: nextTotal,
-        countries: nextCountries,
-        lastVisitorId: visitorId,
-        updatedAt: serverTimestamp(),
-      });
-
-      return formatVisitStats({
-        totalExternalVisits: nextTotal,
-        countries: nextCountries,
-      });
+    const snap = await getDoc(statsRef);
+    if (!snap.exists()) return createEmptyStats();
+    const data = snap.data() as Record<string, unknown>;
+    const currentTotal =
+      typeof data.totalExternalVisits === 'number' && data.totalExternalVisits > 0
+        ? Math.floor(data.totalExternalVisits)
+        : 0;
+    const nextTotal = Math.max(0, currentTotal - 1);
+    await updateDoc(statsRef, {
+      totalExternalVisits: nextTotal,
+      updatedAt: serverTimestamp(),
     });
+    return getVisitStats();
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, visitPath);
+    handleFirestoreError(error, OperationType.UPDATE, STATS_DOC_PATH);
   }
 }

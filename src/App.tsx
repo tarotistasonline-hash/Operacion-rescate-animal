@@ -147,9 +147,26 @@ export default function App() {
   useEffect(() => {
     const hasAccess = detectCreatorAccess();
     const isCreator = detectInitialCreatorFlag(hasAccess);
+    let cancelled = false;
+    let retryTimer: number | null = null;
+
     void registerVisit(isCreator).catch(() => {
-      // Ignore transient visit-tracking network errors
+      if (cancelled) return;
+      retryTimer = window.setTimeout(() => {
+        if (!cancelled) {
+          void registerVisit(isCreator).catch(() => {
+            // Ignore persistent offline errors
+          });
+        }
+      }, 3000);
     });
+
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
+    };
   }, []);
 
   useEffect(() => {
